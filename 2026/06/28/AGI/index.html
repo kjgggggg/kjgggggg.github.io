@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=2">
+<meta name="theme-color" content="#222">
+<meta name="generator" content="Hexo 5.4.2">
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+<link rel="stylesheet" href="/lib/font-awesome/css/all.min.css">
+
+<script id="hexo-configurations">
+    var NexT = window.NexT || {};
+    var CONFIG = {"hostname":"kjgggggg.github.io","root":"/","scheme":"Muse","version":"7.8.0","exturl":false,"sidebar":{"position":"left","display":"always","padding":18,"offset":12,"onmobile":true},"copycode":{"enable":true,"show_result":true,"style":"flat"},"back2top":{"enable":true,"sidebar":false,"scrollpercent":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"fancybox":false,"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"gitalk","storage":false,"lazyload":false,"nav":null},"algolia":{"hits":{"per_page":10},"labels":{"input_placeholder":"Search for Posts","hits_empty":"We didn't find any results for the search: ${query}","hits_stats":"${hits} results found in ${time} ms"}},"localsearch":{"enable":true,"trigger":"auto","top_n_per_article":-1,"unescape":false,"preload":false},"motion":{"enable":true,"async":false,"transition":{"post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},"path":"./public/public/search.xml"};
+  </script>
+
+  <meta name="description" content="所有ML&amp;DL">
+<meta property="og:type" content="article">
+<meta property="og:title" content="AGI">
+<meta property="og:url" content="https://kjgggggg.github.io/2026/06/28/AGI/index.html">
+<meta property="og:site_name" content="kjg&#39;s blog">
+<meta property="og:description" content="所有ML&amp;DL">
+<meta property="og:locale" content="zh_CN">
+<meta property="article:published_time" content="2026-06-28T15:25:42.000Z">
+<meta property="article:modified_time" content="2026-06-28T16:21:27.758Z">
+<meta property="article:author" content="kjg">
+<meta property="article:tag" content="AGI">
+<meta name="twitter:card" content="summary">
+
+<link rel="canonical" href="https://kjgggggg.github.io/2026/06/28/AGI/">
+
+
+<script id="page-configurations">
+  // https://hexo.io/docs/variables.html
+  CONFIG.page = {
+    sidebar: "",
+    isHome : false,
+    isPost : true,
+    lang   : 'zh-CN'
+  };
+</script>
+
+  <title>AGI | kjg's blog</title>
+  
+
+
+
+
+
+
+  <noscript>
+  <style>
+  .use-motion .brand,
+  .use-motion .menu-item,
+  .sidebar-inner,
+  .use-motion .post-block,
+  .use-motion .pagination,
+  .use-motion .comments,
+  .use-motion .post-header,
+  .use-motion .post-body,
+  .use-motion .collection-header { opacity: initial; }
+
+  .use-motion .site-title,
+  .use-motion .site-subtitle {
+    opacity: initial;
+    top: initial;
+  }
+
+  .use-motion .logo-line-before i { left: initial; }
+  .use-motion .logo-line-after i { right: initial; }
+  </style>
+</noscript>
+
+<style>.darkmode--activated{--body-bg-color:#282828;--content-bg-color:#333;--card-bg-color:#555;--text-color:#ccc;--blockquote-color:#bbb;--link-color:#ccc;--link-hover-color:#eee;--brand-color:#ddd;--brand-hover-color:#ddd;--table-row-odd-bg-color:#282828;--table-row-hover-bg-color:#363636;--menu-item-bg-color:#555;--btn-default-bg:#222;--btn-default-color:#ccc;--btn-default-border-color:#555;--btn-default-hover-bg:#666;--btn-default-hover-color:#ccc;--btn-default-hover-border-color:#666;--highlight-background:#282b2e;--highlight-foreground:#a9b7c6;--highlight-gutter-background:#34393d;--highlight-gutter-foreground:#9ca9b6}.darkmode--activated img{opacity:.75}.darkmode--activated img:hover{opacity:.9}.darkmode--activated code{color:#69dbdc;background:0 0}button.darkmode-toggle{z-index:9999}.darkmode-ignore,img{display:flex!important}.beian img{display:inline-block!important}</style></head>
+
+<body itemscope itemtype="http://schema.org/WebPage">
+  <div class="container use-motion">
+    <div class="headband"></div>
+
+    <header class="header" itemscope itemtype="http://schema.org/WPHeader">
+      <div class="header-inner"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏">
+      <span class="toggle-line toggle-line-first"></span>
+      <span class="toggle-line toggle-line-middle"></span>
+      <span class="toggle-line toggle-line-last"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <span class="logo-line-before"><i></i></span>
+      <h1 class="site-title">kjg's blog</h1>
+      <span class="logo-line-after"><i></i></span>
+    </a>
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+
+<nav class="site-nav">
+  <ul id="menu" class="main-menu menu">
+        <li class="menu-item menu-item-home">
+
+    <a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a>
+
+  </li>
+        <li class="menu-item menu-item-tags">
+
+    <a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a>
+
+  </li>
+        <li class="menu-item menu-item-categories">
+
+    <a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a>
+
+  </li>
+        <li class="menu-item menu-item-archives">
+
+    <a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a>
+
+  </li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+        <div class="search-header">
+  <span class="search-icon">
+    <i class="fa fa-search"></i>
+  </span>
+  <div class="search-input-container">
+    <input autocomplete="off" autocapitalize="off"
+           placeholder="搜索..." spellcheck="false"
+           type="search" class="search-input">
+  </div>
+  <span class="popup-btn-close">
+    <i class="fa fa-times-circle"></i>
+  </span>
+</div>
+<div id="search-result">
+  <div id="no-result">
+    <i class="fa fa-spinner fa-pulse fa-5x fa-fw"></i>
+  </div>
+</div>
+
+    </div>
+  </div>
+
+</div>
+    </header>
+
+    
+  <div class="back-to-top">
+    <i class="fa fa-arrow-up"></i>
+    <span>0%</span>
+  </div>
+
+
+    <main class="main">
+      <div class="main-inner">
+        <div class="content-wrap">
+          
+
+          <div class="content post posts-expand">
+            
+
+    
+  
+  
+  <article itemscope itemtype="http://schema.org/Article" class="post-block" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://kjgggggg.github.io/2026/06/28/AGI/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/WechatIMG84.jpeg">
+      <meta itemprop="name" content="kjg">
+      <meta itemprop="description" content="">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="kjg's blog">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          AGI
+        </h1>
+
+        <div class="post-meta">
+            <span class="post-meta-item">
+              <span class="post-meta-item-icon">
+                <i class="far fa-calendar"></i>
+              </span>
+              <span class="post-meta-item-text">发表于</span>
+
+              <time title="创建时间：2026-06-28 23:25:42" itemprop="dateCreated datePublished" datetime="2026-06-28T23:25:42+08:00">2026-06-28</time>
+            </span>
+              <span class="post-meta-item">
+                <span class="post-meta-item-icon">
+                  <i class="far fa-calendar-check"></i>
+                </span>
+                <span class="post-meta-item-text">更新于</span>
+                <time title="修改时间：2026-06-29 00:21:27" itemprop="dateModified" datetime="2026-06-29T00:21:27+08:00">2026-06-29</time>
+              </span>
+            <span class="post-meta-item">
+              <span class="post-meta-item-icon">
+                <i class="far fa-folder"></i>
+              </span>
+              <span class="post-meta-item-text">分类于</span>
+                <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+                  <a href="/categories/AGI/" itemprop="url" rel="index"><span itemprop="name">AGI</span></a>
+                </span>
+            </span>
+
+          
+            <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv" style="display: none;">
+              <span class="post-meta-item-icon">
+                <i class="fa fa-eye"></i>
+              </span>
+              <span class="post-meta-item-text">阅读次数：</span>
+              <span id="busuanzi_value_page_pv"></span>
+            </span>
+            <div class="post-description">所有ML&DL</div>
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody">
+
+      
+        <h3 id="ML"><a href="#ML" class="headerlink" title="ML"></a>ML</h3><h4 id="逻辑回归-vs-XGBoost-vs-LightGBM-vs-CatBoost"><a href="#逻辑回归-vs-XGBoost-vs-LightGBM-vs-CatBoost" class="headerlink" title="逻辑回归 vs XGBoost vs LightGBM vs CatBoost"></a>逻辑回归 vs XGBoost vs LightGBM vs CatBoost</h4><h5 id="对比"><a href="#对比" class="headerlink" title="对比"></a>对比</h5><p><strong>逻辑回归：线性模型</strong></p>
+<ul>
+<li><p>假设 特征和目标之间是线性关系, 通过对特征线性加权, 再套一个 sigmoid 把结果压到 0-1 之间当概率, 特点：</p>
+<ol>
+<li><p>可解释性强：每个特征的权重 wi 就是这个特征对结果的影响方向与大小, 可以直接跟业务方解释</p>
+</li>
+<li><p>输出真实概率：不需要额外校准步骤, 输出的就是真实概率</p>
+</li>
+<li><p>只能拟合线性边界：如果数据是非线性可分的, 必须手动做特征交叉或特征变换</p>
+</li>
+</ol>
+</li>
+</ul>
+<p><strong>XGBoost &#x2F; LightGBM &#x2F; CatBoost</strong>：都是梯度提升树（GBDT [Gradient Boosting Decision Tree]）的工程实现</p>
+<ul>
+<li><p>用多棵决策树串行叠加, 每一棵新树去拟合前面所有树的残差(负梯度方向), 最终预测 &#x3D; 所有树的输出加权求和, 特点：</p>
+<ol>
+<li><p>能捕捉非线性关系，不需要手动做特征交叉</p>
+</li>
+<li><p>对特征尺度不敏感，不需要标准化； 缺失值友好</p>
+</li>
+</ol>
+</li>
+</ul>
+<h5 id="XGBoost-—-严谨但慢"><a href="#XGBoost-—-严谨但慢" class="headerlink" title="XGBoost — 严谨但慢"></a>XGBoost — 严谨但慢</h5><ul>
+<li><strong>用二阶泰勒展开精确计算损失下降</strong></li>
+</ul>
+<p>传统GBDT只用一阶梯度（方向），XGBoost加上了二阶梯度（曲率）。光知道”往这个方向损失会降”不够，还要知道”损失在这个方向上的变化有多快”，才能更精确地估计一次切分到底能带来多大收益。好比下山，一阶告诉你哪边是下坡，二阶告诉你坡度有多陡、一步迈出去能降多少高度，两者结合步子更准。</p>
+<ul>
+<li><strong>原始版用预排序精确找分裂点，内存大、速度慢</strong></li>
+</ul>
+<p>建树前先把每个特征的所有取值从小到大排好序，存成一份排序索引。找切分点时，按顺序逐个值试过去，每个候选点都精确算一遍增益。这样做分裂点找得很准，但排序本身很耗时，存排序结果又吃内存，而且每次分裂都要扫一遍所有候选点。数据一大，时间和内存都扛不住。后来 XGBoost 也加了直方图模式来缓解这个问题。</p>
+<ul>
+<li><strong>引入正则化，防过拟合好</strong></li>
+</ul>
+<p>在目标函数里显式惩罚两件事：叶子节点数太多，罚；叶子节点的预测值太大，罚。树就不敢无节制地往深了长，每个叶子的输出也不至于太极端。这让 XGBoost 在默认设置下就比传统 GBDT 更不容易过拟合，也是它当年在比赛中一炮而红的重要原因。</p>
+<ul>
+<li><strong>特点：稳，但被后两个在速度上超越了</strong></li>
+</ul>
+<p>XGBoost 把 GBDT 做成了一门精密的工程，理论上严谨、效果稳定，但它追求精确切分的思路决定了它训练慢。后来 LightGBM 用直方图、CatBoost 用对称树，都在速度上做了大幅优化，XGBoost 在速度这个维度上已经不是最优选了。</p>
+<h5 id="LightGBM-—-快"><a href="#LightGBM-—-快" class="headerlink" title="LightGBM — 快"></a>LightGBM — 快</h5><ul>
+<li><strong>直方图算法：连续特征离散化，只在箱边界试分裂，速度提一个量级</strong></li>
+</ul>
+<p>连续特征比如年龄有1000个不同取值，XGBoost预排序后要在999个候选位置逐个试。LightGBM 把这1000个值分到255个区间里，只在这255个区间的边界处尝试分裂。候选切分点从999个骤降到254个，计算量直接掉一个数量级。而且不存原始排序结果，只存每个样本落在哪个区间，内存也大幅下降。实验表明这种近似几乎没有精度损失。</p>
+<ul>
+<li><strong>Leaf-wise 生长：每次只分裂增益最大的叶子，同深度下精度更高，但易过拟合</strong></li>
+</ul>
+<p>XGBoost 的 level-wise 是一层一层同步长，不管分裂有没有用，同层的全分。这样有些分裂增益很小，浪费了计算但树的深度是均匀的。Leaf-wise 是另一条思路：每一轮只从所有叶子节点里找出增益最大的那个，单独分裂它。同样的分裂次数下，leaf-wise 的树更”深”，精度更高。但因为缺乏横向约束，容易长成一棵又瘦又深的树，小数据上会过拟合，所以需要额外用 max_depth 限制一下。</p>
+<ul>
+<li><strong>GOSS 采样：梯度大的样本全留，梯度小的随机采样</strong></li>
+</ul>
+<p>训练样本太多时可以减少样本量来加速，但随机采样会把”模型还学不会”的难样本也丢掉，损失精度。GOSS 的做法是保留所有大梯度样本（模型没学好的，必须留），只对小梯度样本（模型已经会的，丢掉影响不大）做随机采样，采样后把这些样本的权重调大，保持整体分布不变。这样数据量减了，难样本一个没丢，精度损失控制在最小。</p>
+<ul>
+<li><strong>特点：训练最快，适合大规模数据，但 leaf-wise 在小数据上容易过拟合</strong></li>
+</ul>
+<p>三项优化全围绕一个目标：砍掉那些对精度没啥贡献的计算。直方图砍特征切分点，leaf-wise 砍掉低增益分裂，GOSS 砍掉对训练帮助不大的样本。三者叠加，LightGBM 在大规模数据上的训练速度通常是 XGBoost 的几倍甚至十几倍，代价就是小数据上 leaf-wise 容易过拟合，需要控制好树深和叶子数。</p>
+<h5 id="CatBoost-—-省心"><a href="#CatBoost-—-省心" class="headerlink" title="CatBoost — 省心"></a>CatBoost — 省心</h5><p><strong>类别特征：用目标统计编码，且用排序原则防泄露，比其他两个的启发式处理更优</strong></p>
+<p>XGBoost 和 LightGBM 处理类别特征本质上是在分裂时用启发式规则找最优的类别分组方式，但分组逻辑没有利用目标变量的信息。CatBoost 用的是目标统计编码：把一个类别映射为该类别正样本率的平滑估计。但直接算这个率会泄露标签（当前样本的编码里混入了它自己的答案），于是 CatBoost 引入排序原则——编码第 i 条样本时只用前 i-1 条的数据算统计量，保证当前样本的编码里不含自己的标签。这使得类别特征的编码既利用了目标信息，又不会造成过拟合，比另两个的启发式方法更有效。</p>
+<p><strong>预测偏移：用 Ordered Boosting，每个样本只用自己的历史数据训练，消除梯度估计偏差</strong></p>
+<p>传统 GBDT 每一轮计算残差时，所有样本用的是一个共有的模型, 该模型见过全部样本，导致当前样本的残差计算里包含了它自己之前被拟合的信号，残差不够”客观”，这叫预测偏移。CatBoost 的 Ordered Boosting 为每个样本单独维护一个”没见它”的模型——只用排序在它之前的样本训练，用这个小模型来算它的残差。这就保证了残差是公平的，没有偷看过自己，梯度估计更无偏。</p>
+<p><strong>特点：类别特征不用管、默认参数就能用、泛化稳定，但训练比 LightGBM 慢</strong></p>
+<p>有序提升每个样本都要维护自己的模型，计算量远大于另两个，所以训练速度不如 LightGBM。但换来的是省心：类别特征直接丢进去不用编码，默认参数就能跑出不错的效果，对调参经验要求低，泛化表现也比较稳定。适合追求”少折腾、拿靠谱结果”的场景。</p>
+<h5 id="解释"><a href="#解释" class="headerlink" title="*  解释"></a>*  解释</h5><p>GBDT 都是过一遍全样本加一棵树, 只是catboost是逐个样本更新模型计算残差, 其他GBDT是一次性计算所有样本残差</p>
+
+    </div>
+
+    
+    
+    
+
+      <footer class="post-footer">
+          <div class="post-tags">
+              <a href="/tags/AGI/" rel="tag"># AGI</a>
+          </div>
+
+        
+
+
+        
+    <div class="post-nav">
+      <div class="post-nav-item">
+    <a href="/2026/02/24/New-World/" rel="prev" title="New World">
+      <i class="fa fa-chevron-left"></i> New World
+    </a></div>
+      <div class="post-nav-item"></div>
+    </div>
+      </footer>
+    
+  </article>
+  
+  
+  
+
+
+
+          </div>
+          
+
+<script>
+  window.addEventListener('tabs:register', () => {
+    let { activeClass } = CONFIG.comments;
+    if (CONFIG.comments.storage) {
+      activeClass = localStorage.getItem('comments_active') || activeClass;
+    }
+    if (activeClass) {
+      let activeTab = document.querySelector(`a[href="#comment-${activeClass}"]`);
+      if (activeTab) {
+        activeTab.click();
+      }
+    }
+  });
+  if (CONFIG.comments.storage) {
+    window.addEventListener('tabs:click', event => {
+      if (!event.target.matches('.tabs-comment .tab-content .tab-pane')) return;
+      let commentClass = event.target.classList[1];
+      localStorage.setItem('comments_active', commentClass);
+    });
+  }
+</script>
+
+        </div>
+          
+  
+  <div class="toggle sidebar-toggle">
+    <span class="toggle-line toggle-line-first"></span>
+    <span class="toggle-line toggle-line-middle"></span>
+    <span class="toggle-line toggle-line-last"></span>
+  </div>
+
+  <aside class="sidebar">
+    <div class="sidebar-inner">
+
+      <ul class="sidebar-nav motion-element">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <!--noindex-->
+      <div class="post-toc-wrap sidebar-panel">
+          <div class="post-toc motion-element"><ol class="nav"><li class="nav-item nav-level-3"><a class="nav-link" href="#ML"><span class="nav-number">1.</span> <span class="nav-text">ML</span></a><ol class="nav-child"><li class="nav-item nav-level-4"><a class="nav-link" href="#%E9%80%BB%E8%BE%91%E5%9B%9E%E5%BD%92-vs-XGBoost-vs-LightGBM-vs-CatBoost"><span class="nav-number">1.1.</span> <span class="nav-text">逻辑回归 vs XGBoost vs LightGBM vs CatBoost</span></a><ol class="nav-child"><li class="nav-item nav-level-5"><a class="nav-link" href="#%E5%AF%B9%E6%AF%94"><span class="nav-number">1.1.1.</span> <span class="nav-text">对比</span></a></li><li class="nav-item nav-level-5"><a class="nav-link" href="#XGBoost-%E2%80%94-%E4%B8%A5%E8%B0%A8%E4%BD%86%E6%85%A2"><span class="nav-number">1.1.2.</span> <span class="nav-text">XGBoost — 严谨但慢</span></a></li><li class="nav-item nav-level-5"><a class="nav-link" href="#LightGBM-%E2%80%94-%E5%BF%AB"><span class="nav-number">1.1.3.</span> <span class="nav-text">LightGBM — 快</span></a></li><li class="nav-item nav-level-5"><a class="nav-link" href="#CatBoost-%E2%80%94-%E7%9C%81%E5%BF%83"><span class="nav-number">1.1.4.</span> <span class="nav-text">CatBoost — 省心</span></a></li><li class="nav-item nav-level-5"><a class="nav-link" href="#%E8%A7%A3%E9%87%8A"><span class="nav-number">1.1.5.</span> <span class="nav-text">*  解释</span></a></li></ol></li></ol></li></ol></div>
+      </div>
+      <!--/noindex-->
+
+      <div class="site-overview-wrap sidebar-panel">
+        <div class="site-author motion-element" itemprop="author" itemscope itemtype="http://schema.org/Person">
+    <img class="site-author-image" itemprop="image" alt="kjg"
+      src="/images/WechatIMG84.jpeg">
+  <p class="site-author-name" itemprop="name">kjg</p>
+  <div class="site-description" itemprop="description"></div>
+</div>
+<div class="site-state-wrap motion-element">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+          <a href="/archives/">
+        
+          <span class="site-state-item-count">164</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+            <a href="/categories/">
+          
+        <span class="site-state-item-count">27</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+            <a href="/tags/">
+          
+        <span class="site-state-item-count">70</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author motion-element">
+      <span class="links-of-author-item">
+        <a href="https://github.com/kjgggggg" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;kjgggggg" rel="noopener" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="/651373472@qq.com" title="E-Mail → 651373472@qq.com"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+  </div>
+
+
+
+      </div>
+
+    </div>
+  </aside>
+  <div id="sidebar-dimmer"></div>
+
+
+      </div>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-inner">
+        
+
+        
+</div>
+
+<span style="text-align:center;display:block;">
+<div class="copyright">
+  
+  &copy; 
+  <span itemprop="copyrightYear">2026</span>
+  <span class="with-love">
+    <i class="fa fa-heart"></i>
+  </span>
+  <span <div>wmr</div> </span>
+</span>
+
+        
+<span style="text-align:center;display:block;">
+<div class="busuanzi-count">
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+    <span class="post-meta-item" id="busuanzi_container_site_uv" style="display: none;">
+      <span class="post-meta-item-icon">
+        本站总访问人数：
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-divider"></span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv" style="display: none;">
+      <span class="post-meta-item-icon">
+        本站总访问量： 
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+</span>
+
+
+
+
+
+
+
+
+      </div>
+    </footer>
+  </div>
+
+  
+  <script src="/lib/anime.min.js"></script>
+  <script src="/lib/velocity/velocity.min.js"></script>
+  <script src="/lib/velocity/velocity.ui.min.js"></script>
+
+<script src="/js/utils.js"></script>
+
+<script src="/js/motion.js"></script>
+
+
+<script src="/js/schemes/muse.js"></script>
+
+
+<script src="/js/next-boot.js"></script>
+
+
+  <script defer src="/lib/three/three.min.js"></script>
+    <script defer src="/lib/three/canvas_lines.min.js"></script>
+
+
+  
+
+
+
+
+  
+<script src="/js/local-search.js"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+  
+
+  
+<script src="https://unpkg.com/darkmode-js@1.5.7/lib/darkmode-js.min.js"></script>
+
+<script>
+var options = {
+  bottom: '16px',
+  right: '28px',
+  left: 'unset',
+  time: '0.3s',
+  mixColor: 'transparent',
+  backgroundColor: 'transparent',
+  buttonColorDark: '#100f2c',
+  buttonColorLight: '#fff',
+  saveInCookies: true,
+  label: '🌓',
+  autoMatchOsTheme: true
+}
+const darkmode = new Darkmode(options);
+window.darkmode = darkmode;
+darkmode.showWidget();
+</script>
+
+</body>
+</html>
