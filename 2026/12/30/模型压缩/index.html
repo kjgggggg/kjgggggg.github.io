@@ -1,0 +1,1208 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=2">
+<meta name="theme-color" content="#222">
+<meta name="generator" content="Hexo 5.4.2">
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+<link rel="stylesheet" href="/lib/font-awesome/css/all.min.css">
+
+<script id="hexo-configurations">
+    var NexT = window.NexT || {};
+    var CONFIG = {"hostname":"kjgggggg.github.io","root":"/","scheme":"Muse","version":"7.8.0","exturl":false,"sidebar":{"position":"left","display":"always","padding":18,"offset":12,"onmobile":true},"copycode":{"enable":true,"show_result":true,"style":"flat"},"back2top":{"enable":true,"sidebar":false,"scrollpercent":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"fancybox":false,"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"gitalk","storage":false,"lazyload":false,"nav":null},"algolia":{"hits":{"per_page":10},"labels":{"input_placeholder":"Search for Posts","hits_empty":"We didn't find any results for the search: ${query}","hits_stats":"${hits} results found in ${time} ms"}},"localsearch":{"enable":true,"trigger":"auto","top_n_per_article":-1,"unescape":false,"preload":false},"motion":{"enable":true,"async":false,"transition":{"post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},"path":"./public/public/search.xml"};
+  </script>
+
+  <meta name="description" content="从 7B 模型的权重和 KV Cache 算起，理解量化、剪枝、蒸馏与低秩分解，判断长上下文推理时该压缩什么、如何验证收益。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="模型压缩">
+<meta property="og:url" content="https://kjgggggg.github.io/2026/12/30/%E6%A8%A1%E5%9E%8B%E5%8E%8B%E7%BC%A9/index.html">
+<meta property="og:site_name" content="kjg&#39;s blog">
+<meta property="og:description" content="从 7B 模型的权重和 KV Cache 算起，理解量化、剪枝、蒸馏与低秩分解，判断长上下文推理时该压缩什么、如何验证收益。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://kjgggggg.github.io/2026/12/30/%E6%A8%A1%E5%9E%8B%E5%8E%8B%E7%BC%A9/weight-size.png">
+<meta property="og:image" content="https://kjgggggg.github.io/2026/12/30/%E6%A8%A1%E5%9E%8B%E5%8E%8B%E7%BC%A9/pruning.png">
+<meta property="og:image" content="https://kjgggggg.github.io/2026/12/30/%E6%A8%A1%E5%9E%8B%E5%8E%8B%E7%BC%A9/soft-labels.png">
+<meta property="og:image" content="https://kjgggggg.github.io/2026/12/30/%E6%A8%A1%E5%9E%8B%E5%8E%8B%E7%BC%A9/binary-dot.png">
+<meta property="og:image" content="https://kjgggggg.github.io/2026/12/30/%E6%A8%A1%E5%9E%8B%E5%8E%8B%E7%BC%A9/prefill-decode.png">
+<meta property="og:image" content="https://kjgggggg.github.io/2026/12/30/%E6%A8%A1%E5%9E%8B%E5%8E%8B%E7%BC%A9/kv-budget.png">
+<meta property="og:image" content="https://kjgggggg.github.io/2026/12/30/%E6%A8%A1%E5%9E%8B%E5%8E%8B%E7%BC%A9/attention-heads.png">
+<meta property="article:published_time" content="2026-12-30T14:16:26.000Z">
+<meta property="article:modified_time" content="2026-12-30T15:11:31.435Z">
+<meta property="article:author" content="kjg">
+<meta property="article:tag" content="深度学习">
+<meta property="article:tag" content="模型压缩">
+<meta property="article:tag" content="模型部署">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://kjgggggg.github.io/2026/12/30/%E6%A8%A1%E5%9E%8B%E5%8E%8B%E7%BC%A9/weight-size.png">
+
+<link rel="canonical" href="https://kjgggggg.github.io/2026/12/30/%E6%A8%A1%E5%9E%8B%E5%8E%8B%E7%BC%A9/">
+
+
+<script id="page-configurations">
+  // https://hexo.io/docs/variables.html
+  CONFIG.page = {
+    sidebar: "",
+    isHome : false,
+    isPost : true,
+    lang   : 'zh-CN'
+  };
+</script>
+
+  <title>模型压缩 | kjg's blog</title>
+  
+
+
+
+
+
+
+  <noscript>
+  <style>
+  .use-motion .brand,
+  .use-motion .menu-item,
+  .sidebar-inner,
+  .use-motion .post-block,
+  .use-motion .pagination,
+  .use-motion .comments,
+  .use-motion .post-header,
+  .use-motion .post-body,
+  .use-motion .collection-header { opacity: initial; }
+
+  .use-motion .site-title,
+  .use-motion .site-subtitle {
+    opacity: initial;
+    top: initial;
+  }
+
+  .use-motion .logo-line-before i { left: initial; }
+  .use-motion .logo-line-after i { right: initial; }
+  </style>
+</noscript>
+
+<style>.darkmode--activated{--body-bg-color:#282828;--content-bg-color:#333;--card-bg-color:#555;--text-color:#ccc;--blockquote-color:#bbb;--link-color:#ccc;--link-hover-color:#eee;--brand-color:#ddd;--brand-hover-color:#ddd;--table-row-odd-bg-color:#282828;--table-row-hover-bg-color:#363636;--menu-item-bg-color:#555;--btn-default-bg:#222;--btn-default-color:#ccc;--btn-default-border-color:#555;--btn-default-hover-bg:#666;--btn-default-hover-color:#ccc;--btn-default-hover-border-color:#666;--highlight-background:#282b2e;--highlight-foreground:#a9b7c6;--highlight-gutter-background:#34393d;--highlight-gutter-foreground:#9ca9b6}.darkmode--activated img{opacity:.75}.darkmode--activated img:hover{opacity:.9}.darkmode--activated code{color:#69dbdc;background:0 0}button.darkmode-toggle{z-index:9999}.darkmode-ignore,img{display:flex!important}.beian img{display:inline-block!important}</style></head>
+
+<body itemscope itemtype="http://schema.org/WebPage">
+  <div class="container use-motion">
+    <div class="headband"></div>
+
+    <header class="header" itemscope itemtype="http://schema.org/WPHeader">
+      <div class="header-inner"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏">
+      <span class="toggle-line toggle-line-first"></span>
+      <span class="toggle-line toggle-line-middle"></span>
+      <span class="toggle-line toggle-line-last"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <span class="logo-line-before"><i></i></span>
+      <h1 class="site-title">kjg's blog</h1>
+      <span class="logo-line-after"><i></i></span>
+    </a>
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+
+<nav class="site-nav">
+  <ul id="menu" class="main-menu menu">
+        <li class="menu-item menu-item-home">
+
+    <a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a>
+
+  </li>
+        <li class="menu-item menu-item-tags">
+
+    <a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a>
+
+  </li>
+        <li class="menu-item menu-item-categories">
+
+    <a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a>
+
+  </li>
+        <li class="menu-item menu-item-archives">
+
+    <a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a>
+
+  </li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+        <div class="search-header">
+  <span class="search-icon">
+    <i class="fa fa-search"></i>
+  </span>
+  <div class="search-input-container">
+    <input autocomplete="off" autocapitalize="off"
+           placeholder="搜索..." spellcheck="false"
+           type="search" class="search-input">
+  </div>
+  <span class="popup-btn-close">
+    <i class="fa fa-times-circle"></i>
+  </span>
+</div>
+<div id="search-result">
+  <div id="no-result">
+    <i class="fa fa-spinner fa-pulse fa-5x fa-fw"></i>
+  </div>
+</div>
+
+    </div>
+  </div>
+
+</div>
+    </header>
+
+    
+  <div class="back-to-top">
+    <i class="fa fa-arrow-up"></i>
+    <span>0%</span>
+  </div>
+
+
+    <main class="main">
+      <div class="main-inner">
+        <div class="content-wrap">
+          
+
+          <div class="content post posts-expand">
+            
+
+    
+  
+  
+  <article itemscope itemtype="http://schema.org/Article" class="post-block" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://kjgggggg.github.io/2026/12/30/%E6%A8%A1%E5%9E%8B%E5%8E%8B%E7%BC%A9/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/WechatIMG84.jpeg">
+      <meta itemprop="name" content="kjg">
+      <meta itemprop="description" content="">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="kjg's blog">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          模型压缩
+        </h1>
+
+        <div class="post-meta">
+            <span class="post-meta-item">
+              <span class="post-meta-item-icon">
+                <i class="far fa-calendar"></i>
+              </span>
+              <span class="post-meta-item-text">发表于</span>
+              
+
+              <time title="创建时间：2026-12-30 22:16:26 / 修改时间：23:11:31" itemprop="dateCreated datePublished" datetime="2026-12-30T22:16:26+08:00">2026-12-30</time>
+            </span>
+            <span class="post-meta-item">
+              <span class="post-meta-item-icon">
+                <i class="far fa-folder"></i>
+              </span>
+              <span class="post-meta-item-text">分类于</span>
+                <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+                  <a href="/categories/%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD/" itemprop="url" rel="index"><span itemprop="name">人工智能</span></a>
+                </span>
+            </span>
+
+          
+            <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv" style="display: none;">
+              <span class="post-meta-item-icon">
+                <i class="fa fa-eye"></i>
+              </span>
+              <span class="post-meta-item-text">阅读次数：</span>
+              <span id="busuanzi_value_page_pv"></span>
+            </span>
+            <div class="post-description">从 7B 模型的权重和 KV Cache 算起，理解量化、剪枝、蒸馏与低秩分解，判断长上下文推理时该压缩什么、如何验证收益。</div>
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody">
+
+      
+        <h1 id="模型压缩基础入门"><a href="#模型压缩基础入门" class="headerlink" title="模型压缩基础入门"></a>模型压缩基础入门</h1><p>一个 70 亿参数（7B）的模型，用 FP16 存储权重大约需要 14 GB。换成 INT4，权重只占约 3.5 GB。既然体积缩小到了四分之一，推理也能快四倍吗？</p>
+<p><strong>单看权重大小，推算不出推理速度。</strong> 量化能减少读写的数据量，剪枝能减少有效连接，蒸馏能训练出更小的网络。最终能快多少，还要看硬件能否高效执行压缩后的计算。</p>
+<p>入门部分根据最佳拍档大飞的<a target="_blank" rel="noopener" href="https://www.bilibili.com/video/BV1MFPReTECW/">《模型压缩四大方法概述》</a>整理，各节附有视频时间链接。<a href="#%E6%A8%A1%E5%9E%8B%E5%8E%8B%E7%BC%A9%E5%9F%BA%E7%A1%80%E8%BF%9B%E9%98%B6">模型压缩基础进阶</a>沿用这个 7B 模型，进一步讨论长上下文、并发推理和实际部署。</p>
+<span id="more"></span>
+
+<h2 id="四种方法分别改变了什么？"><a href="#四种方法分别改变了什么？" class="headerlink" title="四种方法分别改变了什么？"></a>四种方法分别改变了什么？</h2><p>以视频开头的 GPT-3 为例，1750 亿个参数即便每个只用 2 字节，光是权重就需要约 350 GB（326 GiB）。要把这样的模型部署到资源有限的设备上，就得先想清楚能从哪里节省空间和计算量。</p>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>改变了什么</th>
+<th>主要代价</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>量化</td>
+<td>用更少的比特表示每个数</td>
+<td>数值近似会引入误差</td>
+</tr>
+<tr>
+<td>剪枝</td>
+<td>移除贡献较小的连接、通道或层</td>
+<td>剪得过多会损失能力，稀疏计算还需要硬件支持</td>
+</tr>
+<tr>
+<td>蒸馏</td>
+<td>训练一个更小的模型来学习大模型</td>
+<td>需要额外训练，效果受教师质量和学生容量限制</td>
+</tr>
+<tr>
+<td>二值化</td>
+<td>把权重或激活值限制为两个取值</td>
+<td>表达能力受限，训练难度更大</td>
+</tr>
+</tbody></table>
+<p>二值化是量化的极端情况。视频把它单独拿出来讲，因为当权重和激活值都只有两个取值时，连计算方式也会发生变化。</p>
+<h2 id="量化：每个参数占多少空间？"><a href="#量化：每个参数占多少空间？" class="headerlink" title="量化：每个参数占多少空间？"></a>量化：每个参数占多少空间？</h2><p><a target="_blank" rel="noopener" href="https://www.bilibili.com/video/BV1MFPReTECW/?t=99">01:39 · 量化（Quantization）</a></p>
+<p>假设模型的所有权重都使用相同的位宽，可以用一个简单的公式估算体积。</p>
+<p><strong>权重大小（字节） &#x3D; 参数量 × 每个参数的比特数 ÷ 8</strong></p>
+<p>以 7B 模型为例，FP32 每个参数占 4 字节，INT8 只占 1 字节。参数个数相同，权重的理论体积就从 28 GB 降到了 7 GB。</p>
+<p><img src="/2026/12/30/%E6%A8%A1%E5%9E%8B%E5%8E%8B%E7%BC%A9/weight-size.png" alt="7B 模型的理论权重大小。FP32 为 28 GB，FP16 为 14 GB，INT8 为 7 GB，INT4 为 3.5 GB，1 bit 为 0.875 GB。"></p>
+<p>这里按十进制计算，1 GB 等于 10 亿字节。实际量化文件还可能保存缩放因子、零点和部分高精度权重。运行大语言模型时，显存还要容纳中间结果、推理框架的工作区，以及缓存历史上下文的 KV Cache。因此，<strong>3.5 GB 的权重不代表用 4 GB 显存就一定能跑起来</strong>。</p>
+<h3 id="什么时候做量化？"><a href="#什么时候做量化？" class="headerlink" title="什么时候做量化？"></a>什么时候做量化？</h3><table>
+<thead>
+<tr>
+<th>方法</th>
+<th>做法</th>
+<th>适用情况</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>训练后量化（PTQ）</td>
+<td>训练结束后转换权重，必要时用代表性样本校准</td>
+<td>已有模型，希望先以较低成本试验</td>
+</tr>
+<tr>
+<td>量化感知训练（QAT）</td>
+<td>训练时模拟低精度计算，让模型适应舍入等误差</td>
+<td>直接量化后任务表现下降明显，且有训练预算</td>
+</tr>
+<tr>
+<td>量化感知微调</td>
+<td>从预训练权重出发，在微调时引入量化模拟</td>
+<td>希望保留预训练能力，同时适配目标任务</td>
+</tr>
+</tbody></table>
+<p>量化感知微调可以看作在微调阶段使用 QAT。选择位宽时，可以先用同一批任务样本比较原模型、INT8 和 INT4，再决定能接受多少精度损失。</p>
+<h2 id="剪枝：删掉一半权重，为什么未必加速？"><a href="#剪枝：删掉一半权重，为什么未必加速？" class="headerlink" title="剪枝：删掉一半权重，为什么未必加速？"></a>剪枝：删掉一半权重，为什么未必加速？</h2><p><a target="_blank" rel="noopener" href="https://www.bilibili.com/video/BV1MFPReTECW/?t=285">04:45 · 剪枝（Pruning）</a></p>
+<p>神经网络中的连接对结果的影响并不相同。剪枝先评估它们的重要性，再移除贡献较小的部分。<strong>删掉哪些位置，会直接影响硬件能否少做计算。</strong></p>
+<p><img src="/2026/12/30/%E6%A8%A1%E5%9E%8B%E5%8E%8B%E7%BC%A9/pruning.png" alt="同一个 6 行 6 列矩阵，两种方法都保留 18 个权重。非结构化剪枝留下分散的空位，结构化剪枝删去整行后可以压成 3 行 6 列。"></p>
+<ul>
+<li><strong>非结构化剪枝</strong>以单个权重为单位。图中只剩 18 个非零值，但矩阵形状仍是 6 × 6。如果依旧调用普通的稠密矩阵乘法，零值也会参与计算。要节省存储和运算，通常还要配合稀疏格式和相应的计算算子。</li>
+<li><strong>结构化剪枝</strong>按完整的通道、滤波器或层移除。图中删掉三整行，调整相邻层后就可以直接计算一个 3 × 6 的小矩阵。规则的形状更容易利用现有硬件加速。</li>
+</ul>
+<p>两种方法保留的权重数量相同，计算路径却不同。所以评估剪枝效果时，除了看稀疏率，还要在目标设备上测延迟，并检查剪枝后的任务表现。</p>
+<h2 id="蒸馏：小模型能从大模型学到什么？"><a href="#蒸馏：小模型能从大模型学到什么？" class="headerlink" title="蒸馏：小模型能从大模型学到什么？"></a>蒸馏：小模型能从大模型学到什么？</h2><p><a target="_blank" rel="noopener" href="https://www.bilibili.com/video/BV1MFPReTECW/?t=434">07:14 · 知识蒸馏（Knowledge Distillation）</a></p>
+<p>大模型充当教师，小模型充当学生。学生可以学习教师的输出分布或中间特征。训练完成后，推理时只需要部署学生模型。</p>
+<h3 id="软标签为什么有用？"><a href="#软标签为什么有用？" class="headerlink" title="软标签为什么有用？"></a>软标签为什么有用？</h3><p>假设一张照片的真实类别是猫。硬标签只标明正确类别，教师给出的软标签还保留了它对其他类别的判断。</p>
+<p><img src="/2026/12/30/%E6%A8%A1%E5%9E%8B%E5%8E%8B%E7%BC%A9/soft-labels.png" alt="猫的分类示例。硬标签对猫、狗、汽车分别为 100%、0%、0%，教师模型给出的软标签分别为 85%、12%、3%。"></p>
+<p>在这个例子里，教师给猫、狗和汽车的概率分别是 85%、12% 和 3%。即使“狗”和“汽车”都是错的，教师仍然认为这张照片更容易被认成狗。学生从很多这样的样本中，可以学到哪些类别更容易混淆。</p>
+<h3 id="学生如何训练？"><a href="#学生如何训练？" class="headerlink" title="学生如何训练？"></a>学生如何训练？</h3><ol>
+<li>准备一个表现良好的教师模型，选择能在目标设备上运行的学生模型。</li>
+<li>将同一批样本交给教师和学生。学生一边学习真实标签，一边模仿教师给出的概率分布。</li>
+<li>训练时合并两类误差。分类任务常用交叉熵衡量学生对真实标签的预测误差，用 KL 散度衡量师生输出分布的差异。</li>
+<li>在目标任务上评估学生，必要时继续微调。视频举了用 BERT 指导轻量级 LSTM 做文本分类和情感分析的例子。</li>
+</ol>
+<p>这里还有一个重要参数 <strong>温度（Temperature）</strong>。把模型打分除以温度再做 Softmax，温度越高，分布通常越平缓，低概率类别之间的差异就更容易参与训练。温度过高时，分布又会接近均匀，削弱类别之间的区别。</p>
+<blockquote>
+<p>换一组数值，假设教师给猫、狗和汽车的原始打分分别为 6、2、0。保持这三个分数不变，当温度 T &#x3D; 0.5 时，猫的概率约为 99.97%。当 T &#x3D; 2 时，猫、狗和汽车的概率分别约为 84.38%、11.42% 和 4.20%。</p>
+<p>学生既能学到正确答案，也能观察到两个错误选项之间的差别。对这张照片，教师认为狗比汽车更有可能。</p>
+</blockquote>
+<h2 id="二值化：只用一个比特怎么计算？"><a href="#二值化：只用一个比特怎么计算？" class="headerlink" title="二值化：只用一个比特怎么计算？"></a>二值化：只用一个比特怎么计算？</h2><p><a target="_blank" rel="noopener" href="https://www.bilibili.com/video/BV1MFPReTECW/?t=634">10:34 · 二值化（Binarization）</a></p>
+<p>如果只保留权重的符号，可以把正数映射成 +1，负数映射成 −1。每个值只需要一个比特来区分两种状态。</p>
+<p>当参与运算的两组数都被二值化后，同号相乘得 +1，异号相乘得 −1。假设两个向量各有四个元素，其中三对同号、一对异号，它们的点积就是 3 − 1 &#x3D; 2。</p>
+<blockquote>
+<p>  <strong>同或（XNOR）是相同为 1，异或（XOR）是不同为 1</strong></p>
+</blockquote>
+<p><img src="/2026/12/30/%E6%A8%A1%E5%9E%8B%E5%8E%8B%E7%BC%A9/binary-dot.png" alt="两组二值向量在第一、三、四位同号，第二位异号。同或运算得到 1011，三个同号减去一个异号，点积等于 2。"></p>
+<p>用 1 表示 +1、0 表示 −1，按位同或（XNOR）就能找出同号的位置。再用位计数（popcount）统计其中有几个 1，即可得到 <strong>点积 &#x3D; 2 × 同号数量 − 向量长度</strong>。</p>
+<p>视频提到的 BinaryConnect 对权重做二值化，XNOR-Net 进一步将卷积输入也二值化。后者可以利用上面的位运算简化计算。代价是数值信息损失较多，训练时还要处理符号函数难以直接求梯度的问题，常见做法是使用直通估计器（STE）近似传递梯度。</p>
+<h2 id="实际部署时怎么选？"><a href="#实际部署时怎么选？" class="headerlink" title="实际部署时怎么选？"></a>实际部署时怎么选？</h2><p><a target="_blank" rel="noopener" href="https://www.bilibili.com/video/BV1MFPReTECW/?t=755">12:35 · 方案选择与发展方向</a></p>
+<table>
+<thead>
+<tr>
+<th>遇到的问题</th>
+<th>优先尝试</th>
+<th>重点验证</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>单卡显存放不下模型</td>
+<td>先试 INT8，再评估 INT4</td>
+<td>目标上下文长度下的峰值显存和任务质量</td>
+</tr>
+<tr>
+<td>模型装得下，但响应慢</td>
+<td>硬件支持的低精度推理、结构化剪枝</td>
+<td>首字延迟、生成速度和吞吐量</td>
+</tr>
+<tr>
+<td>希望用更小的模型保留特定任务能力</td>
+<td>知识蒸馏</td>
+<td>学生在真实任务上与教师的差距</td>
+</tr>
+<tr>
+<td>设备功耗和存储限制严格，任务较简单</td>
+<td>低位量化或二值化</td>
+<td>准确率、单次推理能耗和算子支持</td>
+</tr>
+</tbody></table>
+<p>这些方法可以组合使用。例如，先用 70B 教师模型指导一个 7B 学生模型，再把学生的 FP16 权重量化为 INT4。第一步改变部署的模型，第二步把学生的理论权重体积从 14 GB 降到 3.5 GB。这个例子只说明压缩路径，学生能保留多少能力需要单独测试。</p>
+<p>视频最后提到，压缩技术会更多地结合硬件设计，并通过自动化工具选择压缩策略。回到开头的问题，要知道 INT4 能不能让模型快四倍，最直接的办法是<strong>固定设备、输入输出长度和批大小，分别测量压缩前后的任务质量、峰值显存和推理速度</strong>。只有这样，才能判断节省下来的空间有没有换来实际的性能收益。</p>
+<h2 id="视频来源"><a href="#视频来源" class="headerlink" title="视频来源"></a>视频来源</h2><ul>
+<li><a target="_blank" rel="noopener" href="https://www.bilibili.com/video/BV1MFPReTECW/">B 站 · 模型压缩四大方法概述</a></li>
+<li><a target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=jW2cmZ-9hLk">YouTube · 最佳拍档原版视频及转写文稿</a></li>
+</ul>
+<h1 id="模型压缩基础进阶"><a href="#模型压缩基础进阶" class="headerlink" title="模型压缩基础进阶"></a>模型压缩基础进阶</h1><p>同一个 7B 模型，问一句话能顺利回答，贴进一份长文档却报显存不足。权重明明没变，多出来的显存花在哪里？</p>
+<h2 id="大模型效率优化的整体框架"><a href="#大模型效率优化的整体框架" class="headerlink" title="大模型效率优化的整体框架"></a>大模型效率优化的整体框架</h2><p>先把显存开销分开看。同一模型实例的请求通常共享一套<strong>模型权重</strong>。每条请求还要记录自己的<strong>推理状态</strong>，其中的 KV Cache 用来保存读过的内容。输入变长时，缓存和处理输入所需的临时空间都可能增加。</p>
+<table>
+<thead>
+<tr>
+<th>想解决的问题</th>
+<th>优化对象</th>
+<th>常用方法</th>
+<th>优先观察</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>模型装不下</td>
+<td>权重与网络结构</td>
+<td>量化、剪枝、低秩分解、蒸馏到小模型</td>
+<td>权重大小、加载后的显存</td>
+</tr>
+<tr>
+<td>对话太长或并发受限</td>
+<td>每条请求的历史状态</td>
+<td>共享 KV 头、压缩或淘汰缓存</td>
+<td>每个 Token 的缓存字节数、可容纳的总长度</td>
+</tr>
+<tr>
+<td>阅读长文档太慢</td>
+<td>输入和中间表示</td>
+<td>检索筛选、提示词压缩、视觉 Token 合并</td>
+<td>首个 Token 的等待时间</td>
+</tr>
+<tr>
+<td>逐步生成太慢，或想按需分配算力</td>
+<td>每步生成的计算方式</td>
+<td>投机解码、调整循环次数</td>
+<td>生成速度、任务正确率、单次请求成本</td>
+</tr>
+</tbody></table>
+<p>这几个方向可以组合。比如，先把模型权重量化到 INT4，再把运行时缓存改成 FP8。两项改动分别影响固定开销和随上下文增长的开销，后面会用同一个 7B 模型算出各自能省多少显存。</p>
+<p>以下结合截至 2026 年 12 月的论文和部署案例展开。部分方法在 2025 年以前就已提出，近两年的进展主要体现在模型训练、推理框架和硬件如何配合。想了解整体分类，可以参考<a target="_blank" rel="noopener" href="https://arxiv.org/abs/2612.27335">大语言模型压缩与推理加速综述</a>。</p>
+<h2 id="理解大模型的推理过程"><a href="#理解大模型的推理过程" class="headerlink" title="理解大模型的推理过程"></a>理解大模型的推理过程</h2><h3 id="预填充与解码"><a href="#预填充与解码" class="headerlink" title="预填充与解码"></a>预填充与解码</h3><p>假设模型收到“中国的首都是”，接着生成“北京。”。为了看清每一步，图中把“北”和“京”分成两个 Token，实际切分由分词器决定。</p>
+<p><img src="/2026/12/30/%E6%A8%A1%E5%9E%8B%E5%8E%8B%E7%BC%A9/prefill-decode.png" alt="预填充并行处理提示词并输出“北”。第一次解码复用提示词的缓存，处理“北”并输出“京”。第二次解码处理“京”并输出句号。"></p>
+<table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>模型在做什么</th>
+<th>常见瓶颈</th>
+<th>先看哪个指标</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>预填充（Prefill）</td>
+<td>并行处理提示词，建立缓存并预测第一个 Token</td>
+<td>长输入的矩阵运算和注意力计算</td>
+<td>首个 Token 延迟（TTFT）</td>
+</tr>
+<tr>
+<td>解码（Decode）</td>
+<td>利用缓存逐步生成后续 Token</td>
+<td>小批量时反复读取权重，长上下文时读取大量缓存</td>
+<td>每个后续 Token 的平均耗时（TPOT）</td>
+</tr>
+</tbody></table>
+<p>预填充可以在同一层并行处理提示词的多个位置。到了普通的自回归解码阶段，一条序列要先确定“北”，才能用它预测“京”。灰色位置的键和值可以复用，当前查询仍需读取这些历史信息。</p>
+<h3 id="算力与显存带宽"><a href="#算力与显存带宽" class="headerlink" title="算力与显存带宽"></a>算力与显存带宽</h3><p>这里要区分<strong>计算量</strong>和<strong>数据搬运量</strong>。FLOPs 衡量浮点运算次数，显存带宽决定每秒能读写多少字节。假设某次解码需要从显存读取 3.5 GB 权重，可用带宽是 500 GB&#x2F;s，单是传输这些权重的理想耗时就是 <code>3.5 ÷ 500 = 0.007 秒</code>。这 7 毫秒只估算权重读取，实际还会访问缓存、执行计算，两者也可能重叠。</p>
+<p>多个请求一起解码时，同一批权重可以服务多个请求，计算单元的利用率也会变化。因此，单人聊天时最快的方案，在高并发服务中未必有最高吞吐量。</p>
+<h3 id="显存预算与延迟指标"><a href="#显存预算与延迟指标" class="headerlink" title="显存预算与延迟指标"></a>显存预算与延迟指标</h3><p>估算峰值显存时，除了权重与 KV Cache，还要给中间激活值、算子工作区、框架常驻数据和内存分配开销留空间。各项开销未必在同一时刻达到峰值，最终需要在目标负载下实测。</p>
+<ul>
+<li><strong>TTFT</strong> 从发出请求计到收到第一个 Token。客户端测到的时间还可能包含排队和网络传输。</li>
+<li><strong>TPOT</strong> 衡量首个 Token 之后的平均生成耗时。对于输出超过一个 Token 的流式请求，可以按 <code>（末个 Token 到达时间 − 首个 Token 到达时间）÷（输出 Token 数 − 1）</code> 计算。</li>
+<li><strong>输出吞吐量</strong> 用同一观察窗口内所有请求生成的 Token 总数除以经过的秒数。吞吐量高时，单个用户仍可能等得很久。</li>
+</ul>
+<h2 id="权重与激活值量化"><a href="#权重与激活值量化" class="headerlink" title="权重与激活值量化"></a>权重与激活值量化</h2><h3 id="同样是-4-bit，W4A16-和-W4A4-有什么区别？"><a href="#同样是-4-bit，W4A16-和-W4A4-有什么区别？" class="headerlink" title="同样是 4 bit，W4A16 和 W4A4 有什么区别？"></a>同样是 4 bit，W4A16 和 W4A4 有什么区别？</h3><p>W 代表训练后保存的权重（Weight），A 代表计算过程中产生的激活值（Activation）。数字描述对应的位宽，具体采用整数还是浮点格式，还需要看模型说明。</p>
+<table>
+<thead>
+<tr>
+<th>规格</th>
+<th>权重</th>
+<th>激活值</th>
+<th>部署时关心的问题</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>W16A16</td>
+<td>16 bit</td>
+<td>16 bit</td>
+<td>可用 FP16 或 BF16 模型作为对照</td>
+</tr>
+<tr>
+<td>W8A16 &#x2F; W4A16</td>
+<td>8 或 4 bit</td>
+<td>16 bit</td>
+<td>能否用更少的权重读取抵消解包、反量化开销</td>
+</tr>
+<tr>
+<td>W8A8</td>
+<td>8 bit</td>
+<td>8 bit</td>
+<td>硬件是否支持所用的 INT8 或 FP8 算子</td>
+</tr>
+<tr>
+<td>W4A8 &#x2F; W4A4</td>
+<td>4 bit</td>
+<td>8 或 4 bit</td>
+<td>激活值的动态范围、异常值和低精度计算支持</td>
+</tr>
+<tr>
+<td>W1.58A8</td>
+<td>三值权重</td>
+<td>8 bit</td>
+<td>是否有针对三值权重优化的推理实现</td>
+</tr>
+</tbody></table>
+<p><strong>INT4 与 FP4 的区别可以从刻度理解。</strong> 一组 INT4 权重经过统一缩放后，相邻刻度通常等距。FP4 用有限的位表示符号、指数和尾数，能够在不同量级采用不同间距。MXFP4 和 NVFP4 还会给一组数共享缩放因子。</p>
+<p>以 <a target="_blank" rel="noopener" href="https://developer.nvidia.com/nvfp4">NVFP4 的常见一维布局</a>为例，16 个 4-bit 数共享一个 8-bit 缩放因子。仅计算这一层额外开销，平均就需要 <code>(16 × 4 + 8) ÷ 16 = 4.5 bit</code>。如果部分敏感层还保留 BF16 或 FP8，整份模型文件会进一步偏离纯 4-bit 的理论值。这种按模块选择不同格式的做法叫<strong>混合精度</strong>。</p>
+<h3 id="GPTQ-和-AWQ-怎样减少量化误差？"><a href="#GPTQ-和-AWQ-怎样减少量化误差？" class="headerlink" title="GPTQ 和 AWQ 怎样减少量化误差？"></a>GPTQ 和 AWQ 怎样减少量化误差？</h3><p>假设一层只有两个输入，输出为 <code>y = w₁x₁ + w₂x₂</code>。当 x₁ &#x3D; 100、x₂ &#x3D; 1 时，分别给两个权重引入相同的 0.01 误差，观察一次只改变一个权重的结果。</p>
+<table>
+<thead>
+<tr>
+<th>发生误差的位置</th>
+<th>对输出的影响</th>
+<th align="right">输出误差</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>w₁</td>
+<td>0.01 × 100</td>
+<td align="right">1</td>
+</tr>
+<tr>
+<td>w₂</td>
+<td>0.01 × 1</td>
+<td align="right">0.01</td>
+</tr>
+</tbody></table>
+<p>同样的权重误差，在这次输入上造成的影响相差 100 倍。这就是校准时需要观察真实输入的原因。两种常见的训练后量化方法利用这些信息的方式不同。</p>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>校准时关注什么</th>
+<th>怎样减小误差</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a target="_blank" rel="noopener" href="https://arxiv.org/abs/2210.17323">GPTQ</a></td>
+<td>用层输入估计输出重建误差的二阶信息</td>
+<td>分步量化权重，调整尚未量化的权重来补偿已有误差</td>
+</tr>
+<tr>
+<td><a target="_blank" rel="noopener" href="https://arxiv.org/abs/2306.00978">AWQ</a></td>
+<td>观察激活值，识别对输出影响较大的输入通道</td>
+<td>对通道进行等价缩放，保护重要权重，减轻舍入误差</td>
+</tr>
+</tbody></table>
+<p>AWQ 用激活值指导权重量化，激活值本身可以保持高精度。选型时要确认推理后端能高效运行对应格式。若低位模型在目标任务上的质量仍不够，可以让高精度模型参与训练。</p>
+<h3 id="量化感知蒸馏（QAD）"><a href="#量化感知蒸馏（QAD）" class="headerlink" title="量化感知蒸馏（QAD）"></a>量化感知蒸馏（QAD）</h3><p>把一份 BF16 模型冻结为教师，再让它的低精度副本充当学生。输入同一段文本，学生在训练中模拟低精度运算，并通过 KL 散度学习教师对下一个 Token 的概率分布。<strong>师生可以有相同的参数量，区别在于表示精度。</strong></p>
+<p>有些模型的一层包含多个可供选择的前馈网络，称为“专家”。<a target="_blank" rel="noopener" href="https://cdn.openai.com/pdf/419b6906-9da6-406c-a19d-1bb078ac7637/oai_gpt-oss_model_card.pdf">GPT-OSS 模型报告</a>介绍了对专家权重使用 MXFP4 的做法。2026 年 1 月，<a target="_blank" rel="noopener" href="https://research.nvidia.com/labs/nemotron/nemotron-qad/">NVIDIA Nemotron 3 Nano 的 NVFP4 版本</a>则同时量化权重和激活值，并利用 QAD 恢复性能。比较模型时，需要分别确认哪些层使用低精度、矩阵乘法采用什么格式，以及缓存如何保存。</p>
+<h3 id="极低比特量化：从二值到三值"><a href="#极低比特量化：从二值到三值" class="headerlink" title="极低比特量化：从二值到三值"></a>极低比特量化：从二值到三值</h3><p>把权重从 <code>&#123;-1, +1&#125;</code> 扩展到 <code>&#123;-1, 0, +1&#125;</code>，多出来的零允许某个输入对结果没有贡献。对输入 x，三种乘积分别是 −x、0 和 x。实现可以利用加减和查表等操作，是否更快仍取决于底层算子。</p>
+<p>单独保存一个三值权重需要 2 bit，因为 1 bit 只能区分两种状态。把 5 个权重放在一起，只有 3⁵ &#x3D; 243 种组合，一个字节可以区分 256 种状态，足以给每种组合分配一个编码。这样平均只用 <code>8 ÷ 5 = 1.6 bit</code>。</p>
+<p>更一般地，n 个三值权重有 3ⁿ 种组合。要用等长二进制编码区分所有组合，至少需要把 <code>n × log₂(3)</code> 向上取整。随着分组变大，理想的平均位宽趋近于每个权重 1.585 bit。这解释了 <strong>1.58-bit</strong> 这个名称。实际实现还要保存缩放因子，并考虑硬件对齐和解包成本。</p>
+<p><a target="_blank" rel="noopener" href="https://arxiv.org/abs/2402.17764">BitNet b1.58</a> 在 2024 年提出。微软于 2025 年 4 月发布的 <a target="_blank" rel="noopener" href="https://huggingface.co/microsoft/bitnet-b1.58-2B-4T">BitNet b1.58 2B4T</a> 有约 20 亿参数，使用 4 万亿 Token 训练。它在训练的前向计算中就采用三值权重和 8-bit 激活值（W1.58A8）。将现成模型的权重直接取符号，会丢失模型在这种约束下适应的过程。</p>
+<p>只看三值符号，乘法可以简化为加减和跳过。完整计算还要应用权重与激活值的缩放因子。入门部分的 XNOR 加位计数公式要求两边都只取正负一，不能直接套用到 W1.58A8。微软也特别说明，要获得预期的速度和能耗收益，需要使用 bitnet.cpp 等优化实现。</p>
+<h2 id="模型结构压缩"><a href="#模型结构压缩" class="headerlink" title="模型结构压缩"></a>模型结构压缩</h2><p>量化主要改变每个数的表示方式。保持数值精度不变，也可以通过删去连接、缩小矩阵或重写矩阵乘法，减少需要保存和处理的参数。</p>
+<h3 id="半结构化稀疏"><a href="#半结构化稀疏" class="headerlink" title="半结构化稀疏"></a>半结构化稀疏</h3><p><a target="_blank" rel="noopener" href="https://developer.nvidia.com/blog/sparsity-in-int8-training-workflow-and-best-practices-for-tensorrt-acceleration">2:4 稀疏</a>沿指定维度把权重划分成<strong>连续且互不重叠的四元素分组</strong>，每组至少有两个零。以 <a target="_blank" rel="noopener" href="https://docs.nvidia.com/deeplearning/tensorrt/latest/inference-library/data-formats-tensors.html">TensorRT 的矩阵乘法</a>为例，分组沿求和的维度 K 进行。</p>
+<figure class="highlight text"><table><tr><td class="code"><pre><span class="line">原始权重    [ 1  2  3  4 | 5  6  7  8 ]</span><br><span class="line">2:4 稀疏    [ 0  2  0  4 | 5  0  7  0 ]</span><br></pre></td></tr></table></figure>
+
+<p>竖线两侧各是一组。配套的存储格式需要记录保留值的位置，硬件和算子也要识别这种布局，才能跳过对应计算。</p>
+<h3 id="Transformer-的宽度剪枝和深度剪枝"><a href="#Transformer-的宽度剪枝和深度剪枝" class="headerlink" title="Transformer 的宽度剪枝和深度剪枝"></a>Transformer 的宽度剪枝和深度剪枝</h3><ul>
+<li><strong>宽度剪枝</strong>可以减少注意力头、前馈网络（FFN）的中间维度或隐藏通道。相邻矩阵的形状也要一起调整。</li>
+<li><strong>深度剪枝</strong>直接删除部分网络层，减少每个 Token 依次经过的层数。删掉哪些层比单看删除比例更重要。</li>
+</ul>
+<p><a target="_blank" rel="noopener" href="https://huggingface.co/blog/nvidia/supercharge-ai-reasoning-with-nemotron-nano-2">Nemotron Nano 2 的压缩过程</a>提供了一个实际例子。团队先根据目标显卡和上下文需求设定显存预算，再用神经网络架构搜索（NAS）把 12B 模型从 62 层压到 56 层，继续调整 FFN 等维度，最后由原来的 12B 教师指导 9B 学生恢复能力。</p>
+<h3 id="MoE-的专家总数与激活数"><a href="#MoE-的专家总数与激活数" class="headerlink" title="MoE 的专家总数与激活数"></a>MoE 的专家总数与激活数</h3><p>混合专家模型（MoE）把一个前馈模块拆成多个专家，由路由器为每个 Token 选择其中一部分。假设某层有 128 个大小相同的专家，每次选择 8 个。</p>
+<table>
+<thead>
+<tr>
+<th>操作</th>
+<th align="right">需要保存的专家</th>
+<th align="right">每个 Token 调用的专家</th>
+<th>直接影响</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>原始配置</td>
+<td align="right">128</td>
+<td align="right">8</td>
+<td>作为对照</td>
+</tr>
+<tr>
+<td>剪掉一半专家，路由仍选 8 个</td>
+<td align="right">64</td>
+<td align="right">8</td>
+<td>本层专家权重存储减半</td>
+</tr>
+<tr>
+<td>保留全部专家，路由改选 4 个</td>
+<td align="right">128</td>
+<td align="right">4</td>
+<td>本层每个 Token 的专家计算量约减半</td>
+</tr>
+</tbody></table>
+<p>这两个“减半”都只针对示例中的专家部分。注意力、共享模块、路由和跨设备通信仍然有成本。还可以把功能相近的专家合并，或者根据输入动态决定激活数量。2026 年的 <a target="_blank" rel="noopener" href="https://arxiv.org/abs/2609.31631">OMP-MoE</a> 研究了如何选择保留的专家，以及如何动态调整激活数量。验证时要单独检查低频任务，避免把偶尔才用到的专长误当成冗余。</p>
+<h3 id="低秩分解为什么能减少参数？"><a href="#低秩分解为什么能减少参数？" class="headerlink" title="低秩分解为什么能减少参数？"></a>低秩分解为什么能减少参数？</h3><p>矩阵的秩可以理解为其中线性无关的行或列的最大数量。先看一个能精确分解的例子。</p>
+<figure class="highlight text"><table><tr><td class="code"><pre><span class="line">    [ 1  2  3 ]     [ 1 ]</span><br><span class="line">W = [ 2  4  6 ]  =  [ 2 ] × [ 1  2  3 ]</span><br><span class="line">    [ 3  6  9 ]     [ 3 ]</span><br></pre></td></tr></table></figure>
+
+<p>第二行是第一行的两倍，第三行是第一行的三倍，整个矩阵只有一个独立的行方向，秩为 1。右边的两个因子只需存 6 个数，就能精确还原左边的 9 个数。</p>
+<p>真实权重矩阵通常没有这么整齐的倍数关系。如果少量方向已经能解释大部分变化，就可以选一个较小的秩，接受一定的近似误差。以 4096 × 4096 的矩阵 W 为例，取中间维度为 512，用 <code>W ≈ A × B</code> 代替原矩阵。</p>
+<table>
+<thead>
+<tr>
+<th>表示方式</th>
+<th>矩阵形状</th>
+<th align="right">参数量</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>原矩阵 W</td>
+<td>4096 × 4096</td>
+<td align="right">16,777,216</td>
+</tr>
+<tr>
+<td>矩阵 A</td>
+<td>4096 × 512</td>
+<td align="right">2,097,152</td>
+</tr>
+<tr>
+<td>矩阵 B</td>
+<td>512 × 4096</td>
+<td align="right">2,097,152</td>
+</tr>
+<tr>
+<td>A 与 B 合计</td>
+<td>先用 B 降维，再用 A 升维</td>
+<td align="right">4,194,304</td>
+</tr>
+</tbody></table>
+<p>这一个矩阵的参数量减少了 75%。推理时对列向量 x 计算 <code>A × (B × x)</code>，不用还原完整的 W。分解能否加速，还取决于两次较小矩阵运算的调度与读写开销。</p>
+<p>奇异值分解（SVD）能把矩阵分成多个方向及其对应的重要程度。保留其中一部分就得到低秩近似。<a target="_blank" rel="noopener" href="https://arxiv.org/abs/2403.07378">SVD-LLM</a> 和 <a target="_blank" rel="noopener" href="https://arxiv.org/abs/2503.12340">SVD-LLM V2</a> 进一步考虑层输出误差以及不同矩阵能承受的压缩比例。</p>
+<p>这与微调常用的 LoRA 有一个容易混淆的地方。<strong>低秩压缩</strong>用小矩阵替代原权重，<strong>LoRA</strong> 通常冻结原权重，只训练低秩增量。LoRA 训练参数很少，部署时仍要考虑原模型的存储成本。</p>
+<h2 id="大语言模型知识蒸馏"><a href="#大语言模型知识蒸馏" class="headerlink" title="大语言模型知识蒸馏"></a>大语言模型知识蒸馏</h2><p>蒸馏负责把教师的行为迁移给学生。最终能否压缩模型，取决于学生的参数规模、网络结构和数值精度。</p>
+<table>
+<thead>
+<tr>
+<th>训练目标</th>
+<th>教师示例</th>
+<th>学生示例</th>
+<th>可能获得的收益</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>缩小规模</td>
+<td>70B 模型</td>
+<td>7B 模型</td>
+<td>减少参数和存储开销</td>
+</tr>
+<tr>
+<td>恢复量化精度</td>
+<td>7B BF16 模型</td>
+<td>7B FP4 模型</td>
+<td>保持低位存储，缩小质量差距</td>
+</tr>
+<tr>
+<td>更换架构</td>
+<td>深层 Transformer</td>
+<td>层数更少的网络</td>
+<td>减少顺序执行的计算</td>
+</tr>
+<tr>
+<td>自蒸馏</td>
+<td>能看到参考答案的模型</td>
+<td>只看到问题的同一模型</td>
+<td>改善能力，参数量可以不变</td>
+</tr>
+</tbody></table>
+<p>了解目标后，还要区分三件事。学生学习什么信号？训练时的前文由谁生成？教师和学生是否来自同一个模型？</p>
+<h3 id="学什么：文本解答与逐-Token-分布"><a href="#学什么：文本解答与逐-Token-分布" class="headerlink" title="学什么：文本解答与逐 Token 分布"></a>学什么：文本解答与逐 Token 分布</h3><p>一道鸡兔同笼题给出 10 个头、28 条腿。教师可以只给出“6 只鸡、4 只兔”，也可以给出一份可验证的解法。</p>
+<blockquote>
+<p>假设全是鸡，共有 20 条腿。实际多出 8 条，每把一只鸡换成兔就多 2 条腿，所以有 4 只兔，剩下 6 只鸡。</p>
+</blockquote>
+<p>用筛选过的解答做监督微调（SFT），学生可以学习如何列式和检验结论，即使拿不到教师的内部打分也能训练。<a target="_blank" rel="noopener" href="https://arxiv.org/html/2501.12948v1">DeepSeek-R1 技术报告第 2.4 节</a>就用约 80 万条整理后的样本微调了多个 Qwen 和 Llama 模型。这项工作在 2025 年 1 月已经公开。</p>
+<p>如果还能获得教师在每个位置对词表的打分（logits），学生就能学习候选 Token 之间的差异。<strong>直接逐位置、逐词表项比较概率分布，要求预测位置与候选 Token 的含义对齐。</strong> 例如，教师把 machine 切成一个 Token，学生把它切成 mach 和 ine 两个 Token，双方第一步预测的对象就不同。此时可以先让教师生成完整文本，再用学生的分词器重新切分，或使用<a target="_blank" rel="noopener" href="https://arxiv.org/abs/2402.12030">跨分词器蒸馏方法</a>建立对应关系。</p>
+<p>分布对齐后，经典做法是把师生打分分别除以同一温度 T，再用 Softmax 转成概率分布，用 KL 散度衡量差异。温度升高时，软标签产生的梯度通常会减小，<a target="_blank" rel="noopener" href="https://arxiv.org/pdf/1503.02531">经典蒸馏论文</a>用 T² 缩放这部分损失，平衡它和真实标签损失的相对贡献。</p>
+<h3 id="训练轨迹由谁生成？Off-Policy-与-On-Policy"><a href="#训练轨迹由谁生成？Off-Policy-与-On-Policy" class="headerlink" title="训练轨迹由谁生成？Off-Policy 与 On-Policy"></a>训练轨迹由谁生成？Off-Policy 与 On-Policy</h3><p>这里的策略指模型在给定前文时选择下一个 Token 的方式，连续生成的内容构成一条轨迹。<a target="_blank" rel="noopener" href="https://arxiv.org/abs/2306.13649">On-Policy 蒸馏</a>关注学生在自己生成的前文中会遇到哪些选择。</p>
+<p>假设学生第一步写成了“先假设全是兔”。这也是一条正确的解题路线，但它下一步需要计算 40 条腿，而教师示范中的下一步是 20 条腿。</p>
+<table>
+<thead>
+<tr>
+<th>训练方式</th>
+<th>前文来自哪里</th>
+<th>在这道题上如何学习</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Off-Policy</td>
+<td>教师、历史版本的学生或其他策略生成的样本</td>
+<td>沿着教师“全是鸡”的路线学习后续步骤</td>
+</tr>
+<tr>
+<td>On-Policy</td>
+<td>当前学生策略生成的轨迹</td>
+<td>教师读到学生写的“全是兔”，在这个条件下指导下一步</td>
+</tr>
+</tbody></table>
+<p>判断的关键是生成轨迹的策略。即使教师当场给出解法，学生若沿着教师写的前文学习，仍属于 Off-Policy。</p>
+<p><a target="_blank" rel="noopener" href="https://arxiv.org/html/2505.09388v1">Qwen3 技术报告</a>先让学生学习教师生成的回答，再让学生自己生成、由教师提供逐位置的分布监督。在数学和代码对照实验中，两组从同一个已完成离策略蒸馏的 8B 检查点出发，On-Policy 蒸馏阶段消耗的 GPU 小时约为直接强化学习的十分之一。这个比例不包含完整教师模型的训练成本，也不代表所有蒸馏任务。</p>
+<h3 id="谁来指导：自蒸馏（Self-Distillation）"><a href="#谁来指导：自蒸馏（Self-Distillation）" class="headerlink" title="谁来指导：自蒸馏（Self-Distillation）"></a>谁来指导：自蒸馏（Self-Distillation）</h3><p>同一个模型也可以承担两种角色。例如，教师一侧能看到参考解答，学生一侧只看到问题。两者拥有的信息不同，教师就有机会提供额外监督。自蒸馏还可以与 On-Policy 结合，让教师针对学生自己的解题过程提供反馈。</p>
+<p>这种训练不一定会减少参数量。<a target="_blank" rel="noopener" href="https://arxiv.org/abs/2612.42562">2026 年末的一项自蒸馏研究</a>在特定数学任务上观察到准确率先升后降，因此训练时要跟踪独立验证集，不能只看师生分布是否越来越接近。</p>
+<h2 id="KV-Cache-为什么会超过权重？"><a href="#KV-Cache-为什么会超过权重？" class="headerlink" title="KV Cache 为什么会超过权重？"></a>KV Cache 为什么会超过权重？</h2><p>模型权重压缩完，回到开头的长文档问题。即使权重、网络结构和计算精度都不变，每多读一个 Token，模型也可能需要保存更多历史信息。</p>
+<h3 id="每个-Token-需要存多少数据？"><a href="#每个-Token-需要存多少数据？" class="headerlink" title="每个 Token 需要存多少数据？"></a>每个 Token 需要存多少数据？</h3><p>生成回答时，当前查询（Query）要与历史位置的键（Key）计算相关性，再根据相关性汇总值（Value）。保留历史位置的 K 和 V，就能省去下一步重新计算它们的开销。代价是每多保留一个位置，每层都要多存一份数据。</p>
+<p>对使用全注意力、各层配置相同、K 与 V 维度相等的常规 Transformer，假设每条序列一样长且互不共享缓存，可以这样估算<a target="_blank" rel="noopener" href="https://huggingface.co/blog/kv-cache-quantization">缓存占用</a>。</p>
+<p><strong>KV 字节数 &#x3D; 2 × 层数 × 并发序列数 × 已缓存长度 × KV 头数 × 每头维度 × 每个数值的字节数</strong></p>
+<p>开头的 2 代表 K 和 V。这里使用 <strong>KV 头数</strong>，也就是每层独立保存多少组键和值。多个查询头可以共用一组键和值，所以下面要用 KV 头数计算。已缓存长度包括已经处理过的提示词和生成内容。若请求长度不同，把“并发序列数 × 已缓存长度”换成各条序列已缓存长度之和。</p>
+<p>假设前面的 7B 模型有 32 层，每层 8 个 KV 头，每头 128 维，使用 FP16，每个数占 2 字节。每条序列每增加一个 Token，就增加 <code>2 × 32 × 8 × 128 × 2 = 131072 字节</code>，即 128 KiB。</p>
+<p><img src="/2026/12/30/%E6%A8%A1%E5%9E%8B%E5%8E%8B%E7%BC%A9/kv-budget.png" alt="单条序列从零增长到 128K 时，FP16 缓存从零升至 16 GiB，FP8 缓存升至 8 GiB，7B 模型的 INT4 权重保持在约 3.26 GiB。"></p>
+<p>为方便与显存容量比较，以下使用二进制单位。1 GiB 等于 2³⁰ 字节，1K Token 等于 1024 个 Token。前文的 3.5 GB 权重换算后约为 <strong>3.26 GiB</strong>。</p>
+<table>
+<thead>
+<tr>
+<th>单条序列的缓存长度</th>
+<th align="right">FP16 缓存</th>
+<th align="right">FP8 缓存</th>
+<th align="right">理论 4-bit 缓存</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>4K</td>
+<td align="right">0.5 GiB</td>
+<td align="right">0.25 GiB</td>
+<td align="right">0.125 GiB</td>
+</tr>
+<tr>
+<td>8K</td>
+<td align="right">1 GiB</td>
+<td align="right">0.5 GiB</td>
+<td align="right">0.25 GiB</td>
+</tr>
+<tr>
+<td>32K</td>
+<td align="right">4 GiB</td>
+<td align="right">2 GiB</td>
+<td align="right">1 GiB</td>
+</tr>
+<tr>
+<td>128K</td>
+<td align="right">16 GiB</td>
+<td align="right">8 GiB</td>
+<td align="right">4 GiB</td>
+</tr>
+<tr>
+<td>512K</td>
+<td align="right">64 GiB</td>
+<td align="right">32 GiB</td>
+<td align="right">16 GiB</td>
+</tr>
+<tr>
+<td>1024K</td>
+<td align="right">128 GiB</td>
+<td align="right">64 GiB</td>
+<td align="right">32 GiB</td>
+</tr>
+</tbody></table>
+<p>把权重字节数除以每个 Token 的缓存字节数，得到 <code>3,500,000,000 ÷ 131,072 ≈ 26,703</code>。<strong>单条序列大约存到 2.67 万个 Token，FP16 缓存就与整套 INT4 权重一样大。</strong> 如果同时服务四条等长且无共享前缀的序列，每条只需约 6700 个 Token 就会达到这个分界点。</p>
+<h3 id="用-Python-估算显存预算"><a href="#用-Python-估算显存预算" class="headerlink" title="用 Python 估算显存预算"></a>用 Python 估算显存预算</h3><p>下面的函数接受每条序列各自的缓存长度，适合估算长短不同的并发请求。权重只计一份。</p>
+<figure class="highlight python"><table><tr><td class="code"><pre><span class="line"><span class="keyword">def</span> <span class="title function_">memory_gib</span>(<span class="params">lengths, *, params=<span class="number">7_000_000_000</span>, weight_bits=<span class="number">4</span>,</span></span><br><span class="line"><span class="params">               layers=<span class="number">32</span>, kv_heads=<span class="number">8</span>, head_dim=<span class="number">128</span>, kv_bits=<span class="number">16</span></span>):</span><br><span class="line">    gib = <span class="number">2</span> ** <span class="number">30</span></span><br><span class="line">    weights = params * weight_bits / <span class="number">8</span> / gib</span><br><span class="line">    kv_per_token = <span class="number">2</span> * layers * kv_heads * head_dim * kv_bits / <span class="number">8</span></span><br><span class="line">    cache = <span class="built_in">sum</span>(lengths) * kv_per_token / gib</span><br><span class="line">    <span class="keyword">return</span> weights, cache, weights + cache</span><br><span class="line"></span><br><span class="line"><span class="keyword">for</span> bits <span class="keyword">in</span> (<span class="number">16</span>, <span class="number">8</span>, <span class="number">4</span>):</span><br><span class="line">    weights, cache, total = memory_gib([<span class="number">128</span> * <span class="number">1024</span>], kv_bits=bits)</span><br><span class="line">    <span class="built_in">print</span>(<span class="string">f&quot;<span class="subst">&#123;bits&#125;</span> bit  权重 <span class="subst">&#123;weights:<span class="number">.2</span>f&#125;</span>  缓存 <span class="subst">&#123;cache:<span class="number">.2</span>f&#125;</span>  合计 <span class="subst">&#123;total:<span class="number">.2</span>f&#125;</span> GiB&quot;</span>)</span><br></pre></td></tr></table></figure>
+
+<p>三行输出中，16、8、4 bit 都指缓存精度，权重始终是 INT4。把结果放进一张 16 GiB 显卡的预算中，就能区分<strong>节省的容量</strong>与<strong>剩余的容量</strong>。</p>
+<table>
+<thead>
+<tr>
+<th>缓存精度</th>
+<th align="right">INT4 权重</th>
+<th align="right">128K 缓存</th>
+<th align="right">两项合计</th>
+<th align="right">16 GiB 预算余额</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>FP16</td>
+<td align="right">3.26 GiB</td>
+<td align="right">16 GiB</td>
+<td align="right">19.26 GiB</td>
+<td align="right">缺 3.26 GiB</td>
+</tr>
+<tr>
+<td>FP8</td>
+<td align="right">3.26 GiB</td>
+<td align="right">8 GiB</td>
+<td align="right">11.26 GiB</td>
+<td align="right">余 4.74 GiB</td>
+</tr>
+<tr>
+<td>理论 4 bit</td>
+<td align="right">3.26 GiB</td>
+<td align="right">4 GiB</td>
+<td align="right">7.26 GiB</td>
+<td align="right">余 8.74 GiB</td>
+</tr>
+</tbody></table>
+<p>把缓存从 FP16 改为 FP8，同一条请求的缓存数据量<strong>减少 8 GiB</strong>。设备扣除权重和 FP8 缓存后，理论上<strong>剩余 4.74 GiB</strong>，还要容纳其他运行时开销。</p>
+<p>这个估算忽略了量化元数据、内存分块、框架预留和临时计算空间，也不保证模型支持所填的上下文长度。使用前缀共享、滑动窗口、跨卡分片或潜在注意力时，需要按实际存储布局重算。</p>
+<h3 id="哪些注意力头可以共享缓存？"><a href="#哪些注意力头可以共享缓存？" class="headerlink" title="哪些注意力头可以共享缓存？"></a>哪些注意力头可以共享缓存？</h3><p>多头注意力让多个查询头从不同角度读取信息。每个头有自己的查询 Q，但用来检索的键 K 和值 V 可以共享。图中每条连线都表示一个查询头读取哪一组 KV。</p>
+<p><img src="/2026/12/30/%E6%A8%A1%E5%9E%8B%E5%8E%8B%E7%BC%A9/attention-heads.png" alt="四个查询头在 MHA 中分别读取四组 KV，在 GQA 示例中每两个头共享一组 KV，在 MQA 中全部共享同一组 KV。"></p>
+<p>把图中的 4 个查询头扩展到 32 个，并固定层数、每头维度、缓存长度和精度，可以直接比较存储需求。</p>
+<table>
+<thead>
+<tr>
+<th>机制</th>
+<th>共享规则</th>
+<th align="right">查询头数</th>
+<th align="right">KV 头数</th>
+<th align="right">相对 MHA 的缓存量</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>多头注意力（MHA）</td>
+<td>每个查询头独享一组 KV</td>
+<td align="right">32</td>
+<td align="right">32</td>
+<td align="right">100%</td>
+</tr>
+<tr>
+<td>分组查询注意力（GQA）</td>
+<td>本例中每 4 个查询头共享一组 KV</td>
+<td align="right">32</td>
+<td align="right">8</td>
+<td align="right">25%</td>
+</tr>
+<tr>
+<td>多查询注意力（MQA）</td>
+<td>所有查询头共享一组 KV</td>
+<td align="right">32</td>
+<td align="right">1</td>
+<td align="right">3.125%</td>
+</tr>
+</tbody></table>
+<p>上面 7B 算例中的 8 个 KV 头可以对应表中的 GQA 配置。在相同的 128K 长度和 FP16 精度下，三行对应的缓存分别为 64、16 和 2 GiB。这只是按头数换算的结果，<a target="_blank" rel="noopener" href="https://arxiv.org/abs/2305.13245">GQA 与 MQA</a> 的共享方式通常由模型架构决定，不能通过改一个配置值就让已有模型保留原来的能力。</p>
+<p><a target="_blank" rel="noopener" href="https://arxiv.org/abs/2405.04434">多头潜在注意力（MLA）</a>走的是另一条路。它利用低秩投影，把多个头所需的信息压入低维潜在向量。以 DeepSeek-V2 为例，缓存还包括与旋转位置编码有关的键分量。估算时要按这些实际保存的向量维度计算，不能把 MLA 当成另一种固定 KV 头数的 GQA。</p>
+<h3 id="还能减少哪些缓存开销？"><a href="#还能减少哪些缓存开销？" class="headerlink" title="还能减少哪些缓存开销？"></a>还能减少哪些缓存开销？</h3><ul>
+<li><strong>降低位宽。</strong> KV 量化减少每个数值占用的比特数。权重是 INT4，缓存仍可能是 FP16。<a target="_blank" rel="noopener" href="https://docs.vllm.ai/en/stable/features/quantization/quantized_kvcache/">vLLM 的 KV 量化文档</a>列出了 FP8 和特定后端支持的 NVFP4 方案。启用后要复测长距离检索质量。</li>
+<li><strong>限制保留的位置。</strong> 滑动窗口注意力让相应的层只访问近期位置。缓存淘汰策略也可以保留少量早期或重要位置。丢掉的信息可能在后文再次被引用，测试时要把关键条件放在不同位置。</li>
+<li><strong>压缩历史表示。</strong> 多个历史位置可以合并成更紧凑的表示，减少后续查询需要读取的数据。这通常涉及模型架构和配套算子的改变。</li>
+</ul>
+<p>2024 年的 <a target="_blank" rel="noopener" href="https://arxiv.org/abs/2402.02750">KIVI</a> 已经研究了 2-bit KV 量化。到 2026 年，两个案例展示了不同的优化方向。</p>
+<ul>
+<li><a target="_blank" rel="noopener" href="https://research.google/blog/turboquant-redefining-ai-efficiency-with-extreme-compression/">Google TurboQuant</a> 通过变换和低位量化压缩向量。研究团队报告，在其长文本检索实验中，KV 存储需求降至原来的六分之一或更低。这个结果针对特定测试，不能据此推算整张显卡的占用或所有任务的质量。</li>
+<li><a target="_blank" rel="noopener" href="https://huggingface.co/deepseek-ai/DeepSeek-V4-Pro">DeepSeek-V4-Pro</a> 在架构中组合压缩稀疏注意力（CSA）和高度压缩注意力（HCA）。官方报告称，在 100 万 Token 的上下文中，相比 DeepSeek-V3.2，所需 KV 缓存约为 10%，单 Token 推理计算量约为 27%。这是两个完整模型的对比，不能把全部收益归给某一种量化格式。</li>
+</ul>
+<h3 id="为什么监控里的显存可能没有下降？"><a href="#为什么监控里的显存可能没有下降？" class="headerlink" title="为什么监控里的显存可能没有下降？"></a>为什么监控里的显存可能没有下降？</h3><p>公式估算的是<strong>缓存数据量</strong>。推理框架常按块管理缓存，当前请求占用的<strong>缓存块容量</strong>可能包含尚未填满的空间。框架还可能提前申请一整块<strong>缓存池</strong>，其中只有一部分正在使用。</p>
+<p>以 <a target="_blank" rel="noopener" href="https://docs.vllm.ai/en/stable/api/vllm/config/cache/">vLLM 缓存配置</a>为例，框架可以根据 <code>gpu_memory_utilization</code> 推算缓存预算，也可以用 <code>kv_cache_memory_bytes</code> 指定每张 GPU 的缓存池大小。假设缓存池固定为 8 GiB，忽略额外开销，前面的模型用 FP16 约能存 64K Token，改用 FP8 约能存 128K Token。两次监控都可能看到同样大的缓存池，但能够服务的上下文已经不同。</p>
+<p>因此，验证 KV 量化效果时，还要看可用缓存块、可容纳的总 Token 数和请求延迟。缓存空间不足时，vLLM 还可能<a target="_blank" rel="noopener" href="https://docs.vllm.ai/en/stable/configuration/optimization/">抢占部分请求并在稍后重新计算</a>，表现为延迟上升。</p>
+<h2 id="输入压缩与推理计算优化"><a href="#输入压缩与推理计算优化" class="headerlink" title="输入压缩与推理计算优化"></a>输入压缩与推理计算优化</h2><p>缓存优化解决了“能存多少”的问题。要缩短用户等待时间，还要看时间花在读取输入、逐步生成，还是单步计算上。</p>
+<h3 id="缩短提示词与合并视觉-Token"><a href="#缩短提示词与合并视觉-Token" class="headerlink" title="缩短提示词与合并视觉 Token"></a>缩短提示词与合并视觉 Token</h3><p>一份 10 万 Token 的技术文档里，可能只有几段与提问有关。可以先检索相关章节，保留定义、表头和引用位置，再对重复段落做压缩。如果最终只输入 1 万 Token，模型要处理的输入就减少了 90%。检索和压缩本身也耗时，端到端耗时要把它们算进去。</p>
+<p>压缩可以发生在不同阶段，判断差别时可以看它省掉了哪部分计算。</p>
+<table>
+<thead>
+<tr>
+<th>发生阶段</th>
+<th>例子</th>
+<th>直接影响</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>送入目标模型前</td>
+<td>检索相关段落、用 <a target="_blank" rel="noopener" href="https://arxiv.org/abs/2310.05736">LLMLingua</a> 压缩提示词</td>
+<td>减少预填充需要处理的输入位置</td>
+</tr>
+<tr>
+<td>模型内部</td>
+<td><a target="_blank" rel="noopener" href="https://arxiv.org/abs/2210.09461">ToMe</a> 在视觉 Transformer 块内的注意力与多层感知机（MLP）之间合并相似 Token</td>
+<td>减少当前块后半段和后续层要处理的位置</td>
+</tr>
+<tr>
+<td>写入或维护历史状态时</td>
+<td>KV 缓存量化、淘汰或合并</td>
+<td>减少后续生成时保存和访问的历史数据</td>
+</tr>
+</tbody></table>
+<p>前两种方法都会减少某个阶段的 Token 数。KV 量化可以保留全部历史位置，只降低每个数值的精度。评估时，文本要检查否定条件和引用是否保留，图像或视频要检查小字、局部变化和短暂出现的动作。</p>
+<h3 id="逐步生成太慢时，尝试投机解码"><a href="#逐步生成太慢时，尝试投机解码" class="headerlink" title="逐步生成太慢时，尝试投机解码"></a>逐步生成太慢时，尝试投机解码</h3><p><a target="_blank" rel="noopener" href="https://arxiv.org/abs/2211.17192">投机解码（Speculative Decoding）</a>让成本较低的草稿模型先给出多个候选 Token，再由目标模型一次并行验证多个位置。</p>
+<p>假设草稿给出 A、B、C、D，目标模型依次接受前三个，在第四个位置拒绝 D。此时保留 A、B、C，按校正规则产生替代 Token，再开始下一轮。对随机采样，标准算法使用接受概率和拒绝后的校正分布来保持目标模型的采样分布。仅仅比较两个模型的首选词，无法提供同样的保证。</p>
+<p>实际收益取决于平均每轮接受多少个 Token，以及起草、验证和调度所花的时间。草稿模型还会占用显存。适合用相同请求对比开启前后的 TPOT 和总吞吐量。</p>
+<h3 id="参数固定时，按任务难度调整计算量"><a href="#参数固定时，按任务难度调整计算量" class="headerlink" title="参数固定时，按任务难度调整计算量"></a>参数固定时，按任务难度调整计算量</h3><p>循环模型让一组网络层重复处理隐藏状态，复用同一份权重。简单任务可以少算几轮，复杂任务可以增加轮数。它把参数规模和每个 Token 的计算量分开控制。</p>
+<p>2026 年 12 月发布的 <a target="_blank" rel="noopener" href="https://research.nvidia.com/labs/nemotron/dory2.0/">NVIDIA Dory2.0 4B</a> 允许按请求指定一至四轮循环。官方报告中，循环次数从一增至四时，AIME 2025 得分从 74.8 升至 94.6，SWE-bench Verified 从 47.1 升至 65.5。参数量保持不变，多轮执行仍然需要更多计算。比较时应同时记录正确率和耗时。</p>
+<h2 id="实际部署与性能验证"><a href="#实际部署与性能验证" class="headerlink" title="实际部署与性能验证"></a>实际部署与性能验证</h2><p><a target="_blank" rel="noopener" href="https://arxiv.org/abs/2602.09130">UniComp 的 2026 年评测</a>覆盖七种压缩技术和四十多个数据集。研究发现，模型仍能答对大量知识题时，多步推理、多语言和指令遵循能力可能已经下降。只看一个平均分，容易漏掉实际使用中最重要的退化。</p>
+<h3 id="先定位问题，再决定改哪一项"><a href="#先定位问题，再决定改哪一项" class="headerlink" title="先定位问题，再决定改哪一项"></a>先定位问题，再决定改哪一项</h3><table>
+<thead>
+<tr>
+<th>观察到的现象</th>
+<th>优先检查</th>
+<th>可以先做的对照实验</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>刚加载模型就显存不足</td>
+<td>权重、框架常驻开销</td>
+<td>保持缓存设置相同，对比 BF16、W8A16 和 W4A16</td>
+</tr>
+<tr>
+<td>短对话正常，长对话或并发时溢出</td>
+<td>已缓存 Token 总数、KV 精度</td>
+<td>固定权重，分别测 FP16 和 FP8 缓存</td>
+</tr>
+<tr>
+<td>发出长文档后很久才看到第一个字</td>
+<td>排队时间、预填充时间</td>
+<td>比较全文、检索片段与压缩后的输入</td>
+</tr>
+<tr>
+<td>首字很快，后续生成很慢</td>
+<td>权重读取、缓存读取、实际调用的算子</td>
+<td>对比不同批大小，再单独开启投机解码</td>
+</tr>
+<tr>
+<td>通用问答正常，复杂任务变差</td>
+<td>校准数据和敏感层</td>
+<td>恢复部分层的精度，或用目标任务数据蒸馏</td>
+</tr>
+</tbody></table>
+<h3 id="一次可复现的对照测试"><a href="#一次可复现的对照测试" class="headerlink" title="一次可复现的对照测试"></a>一次可复现的对照测试</h3><p>沿用 7B 算例，假设已有 W8A16 与 W4A16 两个版本，后端均支持 FP16 和 FP8 缓存。先固定同一设备和输入集，比较四组配置。下表只展示控制变量的方法，速度和任务质量都需要测量。</p>
+<table>
+<thead>
+<tr>
+<th>组别</th>
+<th>权重与激活</th>
+<th>KV 缓存</th>
+<th>对比目的</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A</td>
+<td>W8A16</td>
+<td>FP16</td>
+<td>作为基线</td>
+</tr>
+<tr>
+<td>B</td>
+<td>W4A16</td>
+<td>FP16</td>
+<td>与 A 比较权重量化的影响</td>
+</tr>
+<tr>
+<td>C</td>
+<td>W8A16</td>
+<td>FP8</td>
+<td>与 A 比较缓存量化的影响</td>
+</tr>
+<tr>
+<td>D</td>
+<td>W4A16</td>
+<td>FP8</td>
+<td>与 B、C 分别比较，检查组合收益</td>
+</tr>
+</tbody></table>
+<ol>
+<li><strong>设置负载。</strong> 固定设备、推理后端及版本、模型来源、量化方案和采样参数。先预热。从各组均能运行的短输入开始，再逐步增加上下文长度和并发数。装不下的配置记为超出容量，保留这个结果。</li>
+<li><strong>分开测速度和质量。</strong> 测速度时固定输入长度、输出长度、请求到达速率、并发上限和缓存预热方式。测质量时允许模型正常结束，记录实际生成长度。使用 <a target="_blank" rel="noopener" href="https://docs.vllm.ai/en/stable/cli/bench/serve/">vLLM 的服务基准工具</a>时，要区分每秒发起多少请求和同时允许执行多少请求。</li>
+<li><strong>同时报告容量和延迟。</strong> 记录文件大小、峰值显存、缓存池容量与使用率、TTFT、TPOT 和输出吞吐量。记录请求数，对同一负载下的请求统计中位数和第 95 百分位延迟。预先约定延迟和错误率上限，报告满足这些条件的最大稳定并发数。设备能测功耗时，再记录每生成一个 Token 消耗的能量。</li>
+<li><strong>按任务验收。</strong> 长文档检查能否找回开头的条件，数学题检查多步推理，代码运行单元测试，智能体（Agent）检查工具选择、参数和最终任务成功率。多语言、事实可靠性和安全约束也要单独抽测。</li>
+</ol>
+<p>回到 16 GiB 显卡上的 128K 请求，A、B 两组光 FP16 缓存就要 16 GiB。C 组的权重和缓存合计约 14.52 GiB，D 组约 11.26 GiB。后两组是否能运行，还取决于量化元数据、临时空间和后端支持。这时先降低缓存精度最能缓解容量压力，再比较 C、D 两组的实际质量与速度，判断是否值得继续压缩权重。</p>
+
+    </div>
+
+    
+    
+    
+
+      <footer class="post-footer">
+          <div class="post-tags">
+              <a href="/tags/%E6%B7%B1%E5%BA%A6%E5%AD%A6%E4%B9%A0/" rel="tag"># 深度学习</a>
+              <a href="/tags/%E6%A8%A1%E5%9E%8B%E5%8E%8B%E7%BC%A9/" rel="tag"># 模型压缩</a>
+              <a href="/tags/%E6%A8%A1%E5%9E%8B%E9%83%A8%E7%BD%B2/" rel="tag"># 模型部署</a>
+          </div>
+
+        
+
+
+        
+    <div class="post-nav">
+      <div class="post-nav-item">
+    <a href="/2024/09/13/pandas%E5%B8%B8%E7%94%A8%E6%93%8D%E4%BD%9C/" rel="prev" title="pandas常用操作">
+      <i class="fa fa-chevron-left"></i> pandas常用操作
+    </a></div>
+      <div class="post-nav-item"></div>
+    </div>
+      </footer>
+    
+  </article>
+  
+  
+  
+
+
+
+          </div>
+          
+
+<script>
+  window.addEventListener('tabs:register', () => {
+    let { activeClass } = CONFIG.comments;
+    if (CONFIG.comments.storage) {
+      activeClass = localStorage.getItem('comments_active') || activeClass;
+    }
+    if (activeClass) {
+      let activeTab = document.querySelector(`a[href="#comment-${activeClass}"]`);
+      if (activeTab) {
+        activeTab.click();
+      }
+    }
+  });
+  if (CONFIG.comments.storage) {
+    window.addEventListener('tabs:click', event => {
+      if (!event.target.matches('.tabs-comment .tab-content .tab-pane')) return;
+      let commentClass = event.target.classList[1];
+      localStorage.setItem('comments_active', commentClass);
+    });
+  }
+</script>
+
+        </div>
+          
+  
+  <div class="toggle sidebar-toggle">
+    <span class="toggle-line toggle-line-first"></span>
+    <span class="toggle-line toggle-line-middle"></span>
+    <span class="toggle-line toggle-line-last"></span>
+  </div>
+
+  <aside class="sidebar">
+    <div class="sidebar-inner">
+
+      <ul class="sidebar-nav motion-element">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <!--noindex-->
+      <div class="post-toc-wrap sidebar-panel">
+          <div class="post-toc motion-element"><ol class="nav"><li class="nav-item nav-level-1"><a class="nav-link" href="#%E6%A8%A1%E5%9E%8B%E5%8E%8B%E7%BC%A9%E5%9F%BA%E7%A1%80%E5%85%A5%E9%97%A8"><span class="nav-number">1.</span> <span class="nav-text">模型压缩基础入门</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%9B%9B%E7%A7%8D%E6%96%B9%E6%B3%95%E5%88%86%E5%88%AB%E6%94%B9%E5%8F%98%E4%BA%86%E4%BB%80%E4%B9%88%EF%BC%9F"><span class="nav-number">1.1.</span> <span class="nav-text">四种方法分别改变了什么？</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E9%87%8F%E5%8C%96%EF%BC%9A%E6%AF%8F%E4%B8%AA%E5%8F%82%E6%95%B0%E5%8D%A0%E5%A4%9A%E5%B0%91%E7%A9%BA%E9%97%B4%EF%BC%9F"><span class="nav-number">1.2.</span> <span class="nav-text">量化：每个参数占多少空间？</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E4%BB%80%E4%B9%88%E6%97%B6%E5%80%99%E5%81%9A%E9%87%8F%E5%8C%96%EF%BC%9F"><span class="nav-number">1.2.1.</span> <span class="nav-text">什么时候做量化？</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%89%AA%E6%9E%9D%EF%BC%9A%E5%88%A0%E6%8E%89%E4%B8%80%E5%8D%8A%E6%9D%83%E9%87%8D%EF%BC%8C%E4%B8%BA%E4%BB%80%E4%B9%88%E6%9C%AA%E5%BF%85%E5%8A%A0%E9%80%9F%EF%BC%9F"><span class="nav-number">1.3.</span> <span class="nav-text">剪枝：删掉一半权重，为什么未必加速？</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E8%92%B8%E9%A6%8F%EF%BC%9A%E5%B0%8F%E6%A8%A1%E5%9E%8B%E8%83%BD%E4%BB%8E%E5%A4%A7%E6%A8%A1%E5%9E%8B%E5%AD%A6%E5%88%B0%E4%BB%80%E4%B9%88%EF%BC%9F"><span class="nav-number">1.4.</span> <span class="nav-text">蒸馏：小模型能从大模型学到什么？</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E8%BD%AF%E6%A0%87%E7%AD%BE%E4%B8%BA%E4%BB%80%E4%B9%88%E6%9C%89%E7%94%A8%EF%BC%9F"><span class="nav-number">1.4.1.</span> <span class="nav-text">软标签为什么有用？</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E5%AD%A6%E7%94%9F%E5%A6%82%E4%BD%95%E8%AE%AD%E7%BB%83%EF%BC%9F"><span class="nav-number">1.4.2.</span> <span class="nav-text">学生如何训练？</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BA%8C%E5%80%BC%E5%8C%96%EF%BC%9A%E5%8F%AA%E7%94%A8%E4%B8%80%E4%B8%AA%E6%AF%94%E7%89%B9%E6%80%8E%E4%B9%88%E8%AE%A1%E7%AE%97%EF%BC%9F"><span class="nav-number">1.5.</span> <span class="nav-text">二值化：只用一个比特怎么计算？</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%AE%9E%E9%99%85%E9%83%A8%E7%BD%B2%E6%97%B6%E6%80%8E%E4%B9%88%E9%80%89%EF%BC%9F"><span class="nav-number">1.6.</span> <span class="nav-text">实际部署时怎么选？</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E8%A7%86%E9%A2%91%E6%9D%A5%E6%BA%90"><span class="nav-number">1.7.</span> <span class="nav-text">视频来源</span></a></li></ol></li><li class="nav-item nav-level-1"><a class="nav-link" href="#%E6%A8%A1%E5%9E%8B%E5%8E%8B%E7%BC%A9%E5%9F%BA%E7%A1%80%E8%BF%9B%E9%98%B6"><span class="nav-number">2.</span> <span class="nav-text">模型压缩基础进阶</span></a><ol class="nav-child"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%A4%A7%E6%A8%A1%E5%9E%8B%E6%95%88%E7%8E%87%E4%BC%98%E5%8C%96%E7%9A%84%E6%95%B4%E4%BD%93%E6%A1%86%E6%9E%B6"><span class="nav-number">2.1.</span> <span class="nav-text">大模型效率优化的整体框架</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E7%90%86%E8%A7%A3%E5%A4%A7%E6%A8%A1%E5%9E%8B%E7%9A%84%E6%8E%A8%E7%90%86%E8%BF%87%E7%A8%8B"><span class="nav-number">2.2.</span> <span class="nav-text">理解大模型的推理过程</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E9%A2%84%E5%A1%AB%E5%85%85%E4%B8%8E%E8%A7%A3%E7%A0%81"><span class="nav-number">2.2.1.</span> <span class="nav-text">预填充与解码</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E7%AE%97%E5%8A%9B%E4%B8%8E%E6%98%BE%E5%AD%98%E5%B8%A6%E5%AE%BD"><span class="nav-number">2.2.2.</span> <span class="nav-text">算力与显存带宽</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E6%98%BE%E5%AD%98%E9%A2%84%E7%AE%97%E4%B8%8E%E5%BB%B6%E8%BF%9F%E6%8C%87%E6%A0%87"><span class="nav-number">2.2.3.</span> <span class="nav-text">显存预算与延迟指标</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%9D%83%E9%87%8D%E4%B8%8E%E6%BF%80%E6%B4%BB%E5%80%BC%E9%87%8F%E5%8C%96"><span class="nav-number">2.3.</span> <span class="nav-text">权重与激活值量化</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E5%90%8C%E6%A0%B7%E6%98%AF-4-bit%EF%BC%8CW4A16-%E5%92%8C-W4A4-%E6%9C%89%E4%BB%80%E4%B9%88%E5%8C%BA%E5%88%AB%EF%BC%9F"><span class="nav-number">2.3.1.</span> <span class="nav-text">同样是 4 bit，W4A16 和 W4A4 有什么区别？</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#GPTQ-%E5%92%8C-AWQ-%E6%80%8E%E6%A0%B7%E5%87%8F%E5%B0%91%E9%87%8F%E5%8C%96%E8%AF%AF%E5%B7%AE%EF%BC%9F"><span class="nav-number">2.3.2.</span> <span class="nav-text">GPTQ 和 AWQ 怎样减少量化误差？</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E9%87%8F%E5%8C%96%E6%84%9F%E7%9F%A5%E8%92%B8%E9%A6%8F%EF%BC%88QAD%EF%BC%89"><span class="nav-number">2.3.3.</span> <span class="nav-text">量化感知蒸馏（QAD）</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E6%9E%81%E4%BD%8E%E6%AF%94%E7%89%B9%E9%87%8F%E5%8C%96%EF%BC%9A%E4%BB%8E%E4%BA%8C%E5%80%BC%E5%88%B0%E4%B8%89%E5%80%BC"><span class="nav-number">2.3.4.</span> <span class="nav-text">极低比特量化：从二值到三值</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%A8%A1%E5%9E%8B%E7%BB%93%E6%9E%84%E5%8E%8B%E7%BC%A9"><span class="nav-number">2.4.</span> <span class="nav-text">模型结构压缩</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E5%8D%8A%E7%BB%93%E6%9E%84%E5%8C%96%E7%A8%80%E7%96%8F"><span class="nav-number">2.4.1.</span> <span class="nav-text">半结构化稀疏</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#Transformer-%E7%9A%84%E5%AE%BD%E5%BA%A6%E5%89%AA%E6%9E%9D%E5%92%8C%E6%B7%B1%E5%BA%A6%E5%89%AA%E6%9E%9D"><span class="nav-number">2.4.2.</span> <span class="nav-text">Transformer 的宽度剪枝和深度剪枝</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#MoE-%E7%9A%84%E4%B8%93%E5%AE%B6%E6%80%BB%E6%95%B0%E4%B8%8E%E6%BF%80%E6%B4%BB%E6%95%B0"><span class="nav-number">2.4.3.</span> <span class="nav-text">MoE 的专家总数与激活数</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E4%BD%8E%E7%A7%A9%E5%88%86%E8%A7%A3%E4%B8%BA%E4%BB%80%E4%B9%88%E8%83%BD%E5%87%8F%E5%B0%91%E5%8F%82%E6%95%B0%EF%BC%9F"><span class="nav-number">2.4.4.</span> <span class="nav-text">低秩分解为什么能减少参数？</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%A4%A7%E8%AF%AD%E8%A8%80%E6%A8%A1%E5%9E%8B%E7%9F%A5%E8%AF%86%E8%92%B8%E9%A6%8F"><span class="nav-number">2.5.</span> <span class="nav-text">大语言模型知识蒸馏</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E5%AD%A6%E4%BB%80%E4%B9%88%EF%BC%9A%E6%96%87%E6%9C%AC%E8%A7%A3%E7%AD%94%E4%B8%8E%E9%80%90-Token-%E5%88%86%E5%B8%83"><span class="nav-number">2.5.1.</span> <span class="nav-text">学什么：文本解答与逐 Token 分布</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E8%AE%AD%E7%BB%83%E8%BD%A8%E8%BF%B9%E7%94%B1%E8%B0%81%E7%94%9F%E6%88%90%EF%BC%9FOff-Policy-%E4%B8%8E-On-Policy"><span class="nav-number">2.5.2.</span> <span class="nav-text">训练轨迹由谁生成？Off-Policy 与 On-Policy</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E8%B0%81%E6%9D%A5%E6%8C%87%E5%AF%BC%EF%BC%9A%E8%87%AA%E8%92%B8%E9%A6%8F%EF%BC%88Self-Distillation%EF%BC%89"><span class="nav-number">2.5.3.</span> <span class="nav-text">谁来指导：自蒸馏（Self-Distillation）</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#KV-Cache-%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BC%9A%E8%B6%85%E8%BF%87%E6%9D%83%E9%87%8D%EF%BC%9F"><span class="nav-number">2.6.</span> <span class="nav-text">KV Cache 为什么会超过权重？</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E6%AF%8F%E4%B8%AA-Token-%E9%9C%80%E8%A6%81%E5%AD%98%E5%A4%9A%E5%B0%91%E6%95%B0%E6%8D%AE%EF%BC%9F"><span class="nav-number">2.6.1.</span> <span class="nav-text">每个 Token 需要存多少数据？</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E7%94%A8-Python-%E4%BC%B0%E7%AE%97%E6%98%BE%E5%AD%98%E9%A2%84%E7%AE%97"><span class="nav-number">2.6.2.</span> <span class="nav-text">用 Python 估算显存预算</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E5%93%AA%E4%BA%9B%E6%B3%A8%E6%84%8F%E5%8A%9B%E5%A4%B4%E5%8F%AF%E4%BB%A5%E5%85%B1%E4%BA%AB%E7%BC%93%E5%AD%98%EF%BC%9F"><span class="nav-number">2.6.3.</span> <span class="nav-text">哪些注意力头可以共享缓存？</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E8%BF%98%E8%83%BD%E5%87%8F%E5%B0%91%E5%93%AA%E4%BA%9B%E7%BC%93%E5%AD%98%E5%BC%80%E9%94%80%EF%BC%9F"><span class="nav-number">2.6.4.</span> <span class="nav-text">还能减少哪些缓存开销？</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E4%B8%BA%E4%BB%80%E4%B9%88%E7%9B%91%E6%8E%A7%E9%87%8C%E7%9A%84%E6%98%BE%E5%AD%98%E5%8F%AF%E8%83%BD%E6%B2%A1%E6%9C%89%E4%B8%8B%E9%99%8D%EF%BC%9F"><span class="nav-number">2.6.5.</span> <span class="nav-text">为什么监控里的显存可能没有下降？</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E8%BE%93%E5%85%A5%E5%8E%8B%E7%BC%A9%E4%B8%8E%E6%8E%A8%E7%90%86%E8%AE%A1%E7%AE%97%E4%BC%98%E5%8C%96"><span class="nav-number">2.7.</span> <span class="nav-text">输入压缩与推理计算优化</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E7%BC%A9%E7%9F%AD%E6%8F%90%E7%A4%BA%E8%AF%8D%E4%B8%8E%E5%90%88%E5%B9%B6%E8%A7%86%E8%A7%89-Token"><span class="nav-number">2.7.1.</span> <span class="nav-text">缩短提示词与合并视觉 Token</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E9%80%90%E6%AD%A5%E7%94%9F%E6%88%90%E5%A4%AA%E6%85%A2%E6%97%B6%EF%BC%8C%E5%B0%9D%E8%AF%95%E6%8A%95%E6%9C%BA%E8%A7%A3%E7%A0%81"><span class="nav-number">2.7.2.</span> <span class="nav-text">逐步生成太慢时，尝试投机解码</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E5%8F%82%E6%95%B0%E5%9B%BA%E5%AE%9A%E6%97%B6%EF%BC%8C%E6%8C%89%E4%BB%BB%E5%8A%A1%E9%9A%BE%E5%BA%A6%E8%B0%83%E6%95%B4%E8%AE%A1%E7%AE%97%E9%87%8F"><span class="nav-number">2.7.3.</span> <span class="nav-text">参数固定时，按任务难度调整计算量</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%AE%9E%E9%99%85%E9%83%A8%E7%BD%B2%E4%B8%8E%E6%80%A7%E8%83%BD%E9%AA%8C%E8%AF%81"><span class="nav-number">2.8.</span> <span class="nav-text">实际部署与性能验证</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E5%85%88%E5%AE%9A%E4%BD%8D%E9%97%AE%E9%A2%98%EF%BC%8C%E5%86%8D%E5%86%B3%E5%AE%9A%E6%94%B9%E5%93%AA%E4%B8%80%E9%A1%B9"><span class="nav-number">2.8.1.</span> <span class="nav-text">先定位问题，再决定改哪一项</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E4%B8%80%E6%AC%A1%E5%8F%AF%E5%A4%8D%E7%8E%B0%E7%9A%84%E5%AF%B9%E7%85%A7%E6%B5%8B%E8%AF%95"><span class="nav-number">2.8.2.</span> <span class="nav-text">一次可复现的对照测试</span></a></li></ol></li></ol></li></ol></div>
+      </div>
+      <!--/noindex-->
+
+      <div class="site-overview-wrap sidebar-panel">
+        <div class="site-author motion-element" itemprop="author" itemscope itemtype="http://schema.org/Person">
+    <img class="site-author-image" itemprop="image" alt="kjg"
+      src="/images/WechatIMG84.jpeg">
+  <p class="site-author-name" itemprop="name">kjg</p>
+  <div class="site-description" itemprop="description"></div>
+</div>
+<div class="site-state-wrap motion-element">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+          <a href="/archives/">
+        
+          <span class="site-state-item-count">163</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+            <a href="/categories/">
+          
+        <span class="site-state-item-count">26</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+            <a href="/tags/">
+          
+        <span class="site-state-item-count">71</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author motion-element">
+      <span class="links-of-author-item">
+        <a href="https://github.com/kjgggggg" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;kjgggggg" rel="noopener" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="/651373472@qq.com" title="E-Mail → 651373472@qq.com"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+  </div>
+
+
+
+      </div>
+
+    </div>
+  </aside>
+  <div id="sidebar-dimmer"></div>
+
+
+      </div>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-inner">
+        
+
+        
+</div>
+
+<span style="text-align:center;display:block;">
+<div class="copyright">
+  
+  &copy; 
+  <span itemprop="copyrightYear">2026</span>
+  <span class="with-love">
+    <i class="fa fa-heart"></i>
+  </span>
+  <span <div>wmr</div> </span>
+</span>
+
+        
+<span style="text-align:center;display:block;">
+<div class="busuanzi-count">
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+    <span class="post-meta-item" id="busuanzi_container_site_uv" style="display: none;">
+      <span class="post-meta-item-icon">
+        本站总访问人数：
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-divider"></span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv" style="display: none;">
+      <span class="post-meta-item-icon">
+        本站总访问量： 
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+</span>
+
+
+
+
+
+
+
+
+      </div>
+    </footer>
+  </div>
+
+  
+  <script src="/lib/anime.min.js"></script>
+  <script src="/lib/velocity/velocity.min.js"></script>
+  <script src="/lib/velocity/velocity.ui.min.js"></script>
+
+<script src="/js/utils.js"></script>
+
+<script src="/js/motion.js"></script>
+
+
+<script src="/js/schemes/muse.js"></script>
+
+
+<script src="/js/next-boot.js"></script>
+
+
+  <script defer src="/lib/three/three.min.js"></script>
+    <script defer src="/lib/three/canvas_lines.min.js"></script>
+
+
+  
+
+
+
+
+  
+<script src="/js/local-search.js"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+  
+
+  
+<script src="https://unpkg.com/darkmode-js@1.5.7/lib/darkmode-js.min.js"></script>
+
+<script>
+var options = {
+  bottom: '16px',
+  right: '28px',
+  left: 'unset',
+  time: '0.3s',
+  mixColor: 'transparent',
+  backgroundColor: 'transparent',
+  buttonColorDark: '#100f2c',
+  buttonColorLight: '#fff',
+  saveInCookies: true,
+  label: '🌓',
+  autoMatchOsTheme: true
+}
+const darkmode = new Darkmode(options);
+window.darkmode = darkmode;
+darkmode.showWidget();
+</script>
+
+</body>
+</html>
